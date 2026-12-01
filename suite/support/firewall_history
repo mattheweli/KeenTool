@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# FIREWALL HISTORY CLI v1.0.2 — progressive history policy and offline maintenance.
+# FIREWALL HISTORY CLI v1.0.3 — progressive history policy and offline maintenance.
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
 PHP_BIN=${KT_HISTORY_PHP:-}
 if [ -z "$PHP_BIN" ];then
@@ -15,7 +15,7 @@ if [ -z "${TZ:-}" ];then
 fi
 ENGINE=${KT_HISTORY_ENGINE:-/opt/lib/keentool/history_engine.php}
 case "${1:-status}" in
- optimize|compact|expand)
+ optimize|compact|expand|compact-profile)
   action=${1};[ "$action" != optimize ] || action=balanced
   exec /opt/bin/bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall "$action";;
  menu)
@@ -27,6 +27,8 @@ case "${1:-status}" in
    echo ' 2. Apply Balanced profile now (recommended: 2 / 7 / 365 days)'
    echo ' 3. Configure custom history precision'
    echo ' 4. Run maintenance now using the saved policy'
+   echo ' 5. Apply Compact profile now (3 / 7 / 30 days; packed storage)'
+   echo ' 6. Set database size warning threshold (MiB)'
    echo ' 0. Back'
    read -r -p 'Select: ' choice || exit 0
    case "$choice" in
@@ -51,6 +53,15 @@ case "${1:-status}" in
      enabled=${enabled:-true};raw=${raw:-2};hourly=${hourly:-7};daily=${daily:-365}
      if [[ "$enabled" != true && "$enabled" != false ]] || [[ ! "$raw" =~ ^[0-9]{1,4}$ || ! "$hourly" =~ ^[0-9]{1,4}$ || ! "$daily" =~ ^[0-9]{1,4}$ ]];then echo 'Invalid settings' >&2;continue;fi
      printf '{"HISTORY_ENABLED":"%s","HISTORY_RAW_DAYS":%s,"HISTORY_HOURLY_DAYS":%s,"HISTORY_DAILY_DAYS":%s}' "$enabled" "$((10#$raw))" "$((10#$hourly))" "$((10#$daily))" | "$PHP_BIN" "$ENGINE" configure || :;;
+    5)
+     echo 'Creates a verified backup before conversion. Keeps all hit totals and port lists.'
+     echo 'Old time precision is permanently reduced. A downgrade requires the pre-migration backup.'
+     read -r -p 'Apply Compact profile now? [y/N] ' answer || exit 0
+     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall compact-profile || :;;esac;;
+    6)
+     read -r -p 'Warning threshold MiB (0 = off; default 100): ' limit || exit 0
+     limit=${limit:-100}
+     if [[ "$limit" =~ ^[0-9]{1,6}$ ]];then printf '{"HISTORY_WARN_MIB":%s}' "$((10#$limit))" | "$PHP_BIN" "$ENGINE" configure || :;else echo 'Invalid threshold';fi;;
     4) bash "$0" run || :;;
     *)echo 'Invalid selection';;
    esac
@@ -60,5 +71,5 @@ case "${1:-status}" in
   kt_init firewall-db || exit $?
   "$PHP_BIN" "$ENGINE" "$@";;
  status)exec "$PHP_BIN" "$ENGINE" status;;
- *)echo 'Usage: firewall_history [status|menu|run [--due]|optimize|compact|expand]' >&2;exit 1;;
+ *)echo 'Usage: firewall_history [status|menu|run [--due]|optimize|compact|expand|compact-profile]' >&2;exit 1;;
 esac

@@ -1,9 +1,9 @@
 #!/opt/bin/bash
-# KEENTOOL DATABASE CLI v1.0.0. Explicit maintenance; no collection or rule changes.
+# KEENTOOL DATABASE CLI v1.0.1. Explicit maintenance; no collection or rule changes.
 set -eu
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
 kind=${1:-};action=${2:-status}
-case "$kind:$action" in firewall:status|firewall:compact|firewall:balanced|firewall:expand|ping:status|ping:compact|traffic:status|traffic:compact) ;; *) echo 'Usage: keentool_db firewall {status|compact|balanced|expand} | ping|traffic {status|compact}' >&2;exit 2;;esac
+case "$kind:$action" in firewall:status|firewall:compact|firewall:balanced|firewall:compact-profile|firewall:expand|ping:status|ping:compact|traffic:status|traffic:compact) ;; *) echo 'Usage: keentool_db firewall {status|compact|balanced|compact-profile|expand} | ping|traffic {status|compact}' >&2;exit 2;;esac
 [ "$#" = 2 ] || { echo 'Specify a database and action' >&2;exit 2; }
 [ "$(id -u)" = 0 ] || { echo 'Run as root' >&2;exit 1; }
 PHP_BIN=${KT_HISTORY_PHP:-}

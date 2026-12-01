@@ -1,5 +1,5 @@
 <?php
-// FIREWALL HISTORY v1.0.2 — progressive, transactional temporal aggregation.
+// FIREWALL HISTORY v1.0.3 — progressive, transactional temporal aggregation.
 // Requires PHP core and sqlite3 CLI; no PHP SQLite extension or shell evaluation.
 if(PHP_SAPI!=='cli'){http_response_code(403);exit(1);}umask(0077);
 function hp($path){return (getenv('KT_HISTORY_ROOT')?:'').$path;}
@@ -15,12 +15,12 @@ function hsql($db,$sql,$readonly=false){
 }
 require_once __DIR__.'/db_storage.php';
 function hconfig(){
-    $values=['HISTORY_ENABLED'=>'true','HISTORY_RAW_DAYS'=>'7','HISTORY_HOURLY_DAYS'=>'30','HISTORY_DAILY_DAYS'=>'0','HISTORY_COMPACT'=>'false'];$path=hp('/opt/etc/keentool/firewall-history.conf');
+    $values=['HISTORY_ENABLED'=>'true','HISTORY_RAW_DAYS'=>'7','HISTORY_HOURLY_DAYS'=>'30','HISTORY_DAILY_DAYS'=>'0','HISTORY_COMPACT'=>'false','HISTORY_WARN_MIB'=>'100'];$path=hp('/opt/etc/keentool/firewall-history.conf');
     if(is_link($path))throw new RuntimeException('History configuration must not be a symbolic link');
     if(is_file($path))foreach(file($path,FILE_IGNORE_NEW_LINES) as $line){if(trim($line)===''||str_starts_with(ltrim($line),'#'))continue;
         if(!preg_match('/^([A-Z_]+)="?(true|false|[0-9]+)"?$/D',trim($line),$m)||!array_key_exists($m[1],$values))throw new RuntimeException('Invalid literal history configuration');$values[$m[1]]=$m[2];}
     if(!in_array($values['HISTORY_COMPACT'],['true','false'],true)||!in_array($values['HISTORY_ENABLED'],['true','false'],true)||!preg_match('/^[0-9]+$/D',$values['HISTORY_RAW_DAYS'])||!preg_match('/^[0-9]+$/D',$values['HISTORY_HOURLY_DAYS']))throw new RuntimeException('Invalid history settings');
-    $raw=(int)$values['HISTORY_RAW_DAYS'];$hourly=(int)$values['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new RuntimeException('History days must satisfy 1 <= raw <= hourly <= 3650');$daily=(int)$values['HISTORY_DAILY_DAYS'];if(!preg_match('/^[0-9]+$/D',$values['HISTORY_DAILY_DAYS'])||($daily!==0&&($daily<$hourly||$daily>3650)))throw new RuntimeException('Invalid daily history days');return $values;
+    $raw=(int)$values['HISTORY_RAW_DAYS'];$hourly=(int)$values['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new RuntimeException('History days must satisfy 1 <= raw <= hourly <= 3650');$daily=(int)$values['HISTORY_DAILY_DAYS'];if(!preg_match('/^[0-9]+$/D',$values['HISTORY_DAILY_DAYS'])||($daily!==0&&($daily<$hourly||$daily>3650)))throw new RuntimeException('Invalid daily history days');if(!preg_match('/^[0-9]{1,6}$/D',$values['HISTORY_WARN_MIB']))throw new RuntimeException('Invalid database size limit');return $values;
 }
 function hzone(){
     if(!getenv('TZ'))foreach([hp('/etc/TZ'),hp('/opt/etc/TZ')] as $file)if(is_file($file)){$tz=trim(file_get_contents($file));if($tz!=='')putenv('TZ='.$tz);break;}
@@ -34,7 +34,8 @@ function hstatus($db,$conf,$meta=null){
     $meta=$meta??hmeta($db);$raw=(int)$conf['HISTORY_RAW_DAYS'];$hourly=(int)$conf['HISTORY_HOURLY_DAYS'];$daily=(int)$conf['HISTORY_DAILY_DAYS'];
     $monthly=$daily?"After $daily days, older complete calendar months use monthly IP buckets. Calendar-day/rolling-window boundaries inside them are approximate.":'Monthly aggregation is disabled; existing monthly buckets, if any, keep their reduced precision.';
     $note=($conf['HISTORY_ENABLED']==='true'?'':'Further aggregation is disabled. ')."Configured IP history: samples for $raw days, hourly through $hourly days, then daily. Total hits per IP/list are preserved. Time windows crossing a bucket boundary and historical first/last timestamps are approximate. Increasing thresholds or disabling aggregation cannot restore earlier detail. Global counters and port history are unchanged. ".$monthly;
-    return ['enabled'=>$conf['HISTORY_ENABLED']==='true','raw_days'=>$raw,'hourly_days'=>$hourly,'daily_days'=>$daily,'storage'=>ds_compact($db)?'compact':'legacy','compact_requested'=>$conf['HISTORY_COMPACT']==='true','aggregated'=>isset($meta['first_run']),
+    $compact=ds_compact($db);$bytes=(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true);$limit=(int)$conf['HISTORY_WARN_MIB'];
+    return ['bytes'=>$bytes,'warn_mib'=>$limit,'size_warning'=>$limit>0&&$bytes>$limit*1048576,'packed_storage'=>$compact&&ds_packed($db)&&ds_ports_packed($db),'enabled'=>$conf['HISTORY_ENABLED']==='true','raw_days'=>$raw,'hourly_days'=>$hourly,'daily_days'=>$daily,'storage'=>$compact?'compact':'legacy','compact_requested'=>$conf['HISTORY_COMPACT']==='true','aggregated'=>isset($meta['first_run']),
         'last_run'=>(int)($meta['last_run']??0),'backup'=>$meta['backup']??null,'monthly_note'=>$monthly,'note'=>$note];
 }
 function hatomic($path,$text){
@@ -42,13 +43,14 @@ function hatomic($path,$text){
     $tmp=tempnam($dir,'.history-');if(!$tmp)throw new RuntimeException('Cannot create private state');try{if(file_put_contents($tmp,$text)!==strlen($text)||!chmod($tmp,0600)||!rename($tmp,$path))throw new RuntimeException('Cannot save history state');}finally{if(is_file($tmp))unlink($tmp);}
 }
 function hconfigure($input=null){
-    $input=$input??json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);if(!is_array($input)||array_diff(array_keys($input),['HISTORY_ENABLED','HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS','HISTORY_COMPACT']))throw new InvalidArgumentException('Invalid history settings');
+    $input=$input??json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);if(!is_array($input)||array_diff(array_keys($input),['HISTORY_ENABLED','HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS','HISTORY_COMPACT','HISTORY_WARN_MIB']))throw new InvalidArgumentException('Invalid history settings');
     $old=hconfig();$new=array_merge($old,$input);if(!in_array($new['HISTORY_COMPACT'],['true','false'],true)||!in_array($new['HISTORY_ENABLED'],['true','false'],true))throw new InvalidArgumentException('Use true or false');
     foreach(['HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS'] as $key)if(!is_int($new[$key])&&!preg_match('/^[0-9]+$/D',(string)$new[$key]))throw new InvalidArgumentException('Integer days required');
     $raw=(int)$new['HISTORY_RAW_DAYS'];$hourly=(int)$new['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new InvalidArgumentException('History days must satisfy 1 <= raw <= hourly <= 3650');
     $daily=(int)$new['HISTORY_DAILY_DAYS'];if($daily!==0&&($daily<$hourly||$daily>3650))throw new InvalidArgumentException('Daily days must be zero (no monthly rollup), or hourly through 3650');
+    $limit=(string)$new['HISTORY_WARN_MIB'];if(!preg_match('/^[0-9]{1,6}$/D',$limit))throw new InvalidArgumentException('Invalid database size limit');
     $path=hp('/opt/etc/keentool/firewall-history.conf');if(is_file($path))hatomic(hp('/opt/var/backups/keentool-history-config/'.gmdate('Ymd_His').'-'.bin2hex(random_bytes(4)).'.conf'),file_get_contents($path));
-    hatomic($path,'# Firewall IP history; time precision is reduced, hit totals are preserved.'."\nHISTORY_ENABLED=\"".$new['HISTORY_ENABLED']."\"\nHISTORY_RAW_DAYS=\"$raw\"\nHISTORY_HOURLY_DAYS=\"$hourly\"\nHISTORY_DAILY_DAYS=\"$daily\"\nHISTORY_COMPACT=\"".$new['HISTORY_COMPACT']."\"\n");return ['saved'=>true,'raw_days'=>$raw,'hourly_days'=>$hourly];
+    hatomic($path,'# Firewall IP history; time precision is reduced, hit totals are preserved.'."\nHISTORY_ENABLED=\"".$new['HISTORY_ENABLED']."\"\nHISTORY_RAW_DAYS=\"$raw\"\nHISTORY_HOURLY_DAYS=\"$hourly\"\nHISTORY_DAILY_DAYS=\"$daily\"\nHISTORY_COMPACT=\"".$new['HISTORY_COMPACT']."\"\nHISTORY_WARN_MIB=\"$limit\"\n");return ['saved'=>true,'raw_days'=>$raw,'hourly_days'=>$hourly];
 }
 function hrun($db,$conf,$due){
     $zone=hzone();$meta=hmeta($db);$now=(int)(getenv('KT_HISTORY_NOW')?:time());
@@ -105,7 +107,11 @@ INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_raw EXCEPT SEL
     foreach(['format'=>'1','first_run'=>$meta['first_run']??(string)$now,'last_run'=>(string)$now,'backup'=>$backup,'timezone'=>$zone] as $key=>$value)$sql.='INSERT OR REPLACE INTO kt_history_meta VALUES('.hq($key).','.hq($value).");\n";
     $sql.="COMMIT;\n";if($compact){$sql=str_replace('ip_drops','kt_ip_hits',$sql);$sql=preg_replace('/\\bip\\b/','ip_id',$sql);}hsql($db,$sql);
     // Committed data remains valid if readers delay space reclamation; retry at the next due run.
-    try{$checkpoint=hsql($db,'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');$compacted=str_starts_with($checkpoint,'0|');}catch(Throwable $e){$compacted=false;}
+    $compacted=false;
+    $freePages=(int)hsql($db,'PRAGMA freelist_count;',true);$pageSize=(int)hsql($db,'PRAGMA page_size;',true);
+    if(!$due||($freePages*$pageSize>=4194304&&$freePages*$pageSize>=$size*0.10)){
+     try{$checkpoint=hsql($db,'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');$compacted=str_starts_with($checkpoint,'0|');}catch(Throwable $e){$compacted=false;}
+    }
     if(hsql($db,'PRAGMA integrity_check;',true)!=='ok')throw new RuntimeException('Post-aggregation integrity check failed; retain the verified backup');
     return hstatus($db,$conf)+['compacted'=>$compacted,'before_bytes'=>$size,'after_bytes'=>(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true)];
 }

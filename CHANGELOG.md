@@ -1,5 +1,9 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased
+
+- Add an explicit Compact firewall history profile (3/7/30 days), with backup-first packed hit storage, reversible SQL-only port string encoding, size warning and conditional daily VACUUM. Existing installation/update policies remain unchanged until explicitly selected.
+
 ## Coordinated package 2.0.29 / KeenTool 2.0.16 — 2026-11-19
 
 - Number the Backup Manager inventory and select a backup by its displayed ID before confirming deletion.

@@ -45,3 +45,13 @@ A separate simulation aged those same records by 31 days, without new incoming e
 See [DATABASE_STORAGE.md](DATABASE_STORAGE.md) for explicit IP dictionary conversion, the 2/7/365 balanced profile, optional monthly history and lossless Ping/vnStat compaction. Existing history configuration is preserved during installation. `keentool_db firewall balanced` explicitly selects the new policy; reduced older time precision is permanent.
 
 New fresh installations use Balanced 2/7/365 and request compact storage as of 2.0.18. Existing saved policies are preserved on upgrade. Use KeenTool Firewall → 6 → 2 to explicitly adopt Balanced; see DATABASE_STORAGE.md.
+
+## Compact profile (optional)
+
+From KeenTool choose Firewall Suite → History aggregation settings → **5. Apply Compact profile now**. Alternatively use `keentool_db firewall compact-profile` from the root shell. Existing installations and new installs retain their configured/Balanced policy until Compact is chosen; installing new suite files does not modify existing database contents.
+
+The operation uses the firewall database writer lock, checks the timezone, creates and verifies a private SQLite backup (and saves the old history configuration when changing it). It converts the IP history into a keyed integer layout and encodes port strings reversibly with SQL-only protocol tokens. Both original logical names remain readable and writable through views and triggers. Every IP/list/timestamp/resolution total and every decoded IP metadata row must match before the storage transaction commits. Duplicate samples with identical keys are summed; their total is preserved. Unknown/custom schemas are refused.
+
+The profile then keeps original samples for at least 3 days, hourly through 7 days, daily through 30 days, and complete earlier calendar months as monthly buckets. Older time precision is irreversible without a backup. This step compares IP/list, day (where applicable), month and untouched sample totals. VACUUM is performed explicitly; daily maintenance only attempts VACUUM when at least 4 MiB and 10% of the previous database size can be recovered. The size warning threshold is configurable under history settings (default 100 MiB, 0 disables it); the collector logs a warning and does not delete records.
+
+For a downgrade, run `keentool_db firewall expand` **before** downgrading the scripts to return both logical views to ordinary tables, keeping collected hits and port strings. It cannot restore previously aggregated time precision. To recover original precision, restore the pre-migration backup and previous policy offline, accepting that newer events would not be included. The installer does not silently select Compact or restore a database during package rollback.

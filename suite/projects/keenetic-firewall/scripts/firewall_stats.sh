@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENETIC FIREWALL STATS v4.0.2
+# KEENETIC FIREWALL STATS v4.0.3
 # Release: 2026-10-23 | Stable. See CHANGELOG.md for release details.
 
 # AUTHOR: mattheweli
@@ -168,7 +168,7 @@ NOW=${KT_NOW:-$($DATE_CMD +%s)}
 NEW_DROPS_V4=0; NEW_DROPS_V6=0; NEW_DROPS_VPN=0; NEW_DROPS_TRAP=0; NEW_DROPS_TRAP6=0; NEW_DROPS_GEO=0; NEW_DROPS_GEO6=0; NEW_DROPS_MANUAL=0; NEW_DROPS_MANUAL6=0
 NEW_IP_RECORDS=0
 
-echo "=== Firewall Stats Updater v4.0.2 ==="
+echo "=== Firewall Stats Updater v4.0.3 ==="
 
 # ==============================================================================
 # 3. DATABASE INITIALIZATION & TUNING
@@ -220,7 +220,7 @@ else
     fi
 
     HAS_IDX_PORT=$(sqlite3 "$DB_FILE" "PRAGMA index_list('ip_info');" | grep "idx_port")
-    if [ -z "$HAS_IDX_PORT" ]; then
+    if [ -z "$HAS_IDX_PORT" ] && [ "$(sqlite3 "$DB_FILE" "SELECT type FROM sqlite_master WHERE name='ip_info';")" = table ]; then
         echo " -> Migrating DB: Adding performance index idx_port..."
         sqlite3 "$DB_FILE" "CREATE INDEX IF NOT EXISTS idx_port ON ip_info(target_port);"
     fi
@@ -624,6 +624,9 @@ if [ -f "$HISTORY_ENGINE" ];then
         HISTORY_ACTION=(status)
         [ "${KT_FW_PREVIEW:-false}" = true ] || HISTORY_ACTION=(run --due)
         if "$HISTORY_PHP" "$HISTORY_ENGINE" "${HISTORY_ACTION[@]}" > "$KT_WORKDIR/history.json";then
+            if "$HISTORY_PHP" -r '$v=json_decode(file_get_contents($argv[1]),true);exit(empty($v["size_warning"])?1:0);' "$KT_WORKDIR/history.json";then
+                kt_log 'Firewall database exceeds the configured size threshold; review Firewall history / database optimization.'
+            fi
             HISTORY_JSON=$("$HISTORY_PHP" -r '$v=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR);unset($v["backup"]);echo json_encode($v,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR);' "$KT_WORKDIR/history.json")
         else
             kt_log 'History aggregation deferred; current statistics remain available. Review the preceding history error.'
