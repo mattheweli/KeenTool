@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENTOOL MANAGER v2.0.16
+# KEENTOOL MANAGER v2.0.17
 # Release: 2026-10-29 | Stable. See CHANGELOG.md for release details.
 
 # Recover a deleted working directory before starting child processes.
@@ -574,7 +574,7 @@ if ! kt_runtime_ready;then
  exit 0
 fi
 # END GENERATED LEGACY MIGRATION
-# KeenTool 2.0.16
+# KeenTool 2.0.17
 . "${KT_COMMON:-/opt/lib/keentool/common.sh}" || exit 1
 # Shared runtime and components are updated together through verified release packages.
 KT_MANAGED_PACKAGE=true
@@ -654,7 +654,7 @@ UPD_DASH=""; UPD_VNSTAT=""; UPD_PING=""; UPD_FW=""; UPD_SMB=""; UPD_SELF=""; UPD
 header() { 
     clear
     echo -e "${BOLD}${BLUE}======================================================${RESET}"
-    echo -e "${BOLD}${BLUE}   KEENTOOL v2.0.16  ${RESET}${BOLD}${BLUE}  |  Package Manager${RESET}"
+    echo -e "${BOLD}${BLUE}   KEENTOOL v2.0.17  ${RESET}${BOLD}${BLUE}  |  Package Manager${RESET}"
     echo -e "${BOLD}${BLUE}======================================================${RESET}"
     echo "" 
 }
@@ -1207,18 +1207,12 @@ EOF
     exit 0
 }
 
-doctor() {
-    echo 'KeenTool v2.0.16'
-    for cmd in bash curl sqlite3 ipset iptables smbclient vnstat tar timeout sha256sum; do
-        command -v "$cmd" >/dev/null && printf 'OK %s\n' "$cmd" || printf 'MISSING %s\n' "$cmd"
-    done
-    df -h /opt
-    for f in /opt/etc/firewall_stats.db /opt/etc/pingtool/pingtool.db; do
-        [ ! -f "$f" ] || printf '%s: %s\n' "$f" "$(kt_sqlite "$f" 'PRAGMA quick_check;')"
-    done
-    echo 'Scheduled jobs:'; grep -E 'pingtool|traffic_manager|firewall|vpn_scan|abuse_reporter|smb_backup|keentool' /opt/etc/crontab 2>/dev/null || :
-    echo 'Service states:'; ps | grep -E 'lighttpd|ulogd|crond|vnstatd' | grep -v grep || :
+kt_diagnostics() {
+    local helper=${KT_DIAGNOSTICS:-/opt/lib/keentool/diagnostics.sh}
+    [ -r "$helper" ] || { echo 'Diagnostics helper missing. Use package repair.' >&2;return 1; }
+    bash "$helper" "$@"
 }
+doctor() { kt_diagnostics --doctor; }
 case "${1:-}" in
     --backup-auto) exec /opt/bin/keentool_backup_manager --auto ;;
     --backup-delete-all) exec /opt/bin/keentool_backup_manager --delete-all ;;
@@ -1229,6 +1223,7 @@ case "${1:-}" in
     --entware-upgrade) exec /opt/bin/entware_manager --upgrade ;;
     --entware-resume) exec /opt/bin/entware_manager --resume ;;
     --doctor) doctor; exit $? ;;
+    --firewall-doctor) kt_diagnostics --services firewall;kt_diagnostics --firewall;exit $? ;;
     --uninstall) shift; exec /opt/bin/keentool_uninstall "$@" ;;
     --check-updates) exec /opt/bin/bash /opt/bin/keentool_update --check ;;
     --update|-update) shift;exec /opt/bin/bash /opt/bin/keentool_update "$@" ;;
@@ -2404,7 +2399,7 @@ EOF
 action_firewall() {
     while true; do
         header; if [ -f "$FW_CORE_LOCAL" ]; then V_CORE=$(get_version "$FW_CORE_LOCAL"); S_MAIN="${GREEN}Installed (v$V_CORE)${RESET}"; else S_MAIN="${DIM}Missing${RESET}"; fi
-        if [ "${KT_MANAGED_PACKAGE:-false}" = true ];then echo "Firewall suite: $(kt_component_version keenetic-firewall) | Monitor script: $(get_version "$FW_CORE_LOCAL") | Stats script: $(get_version "$BIN_DIR/firewall_stats.sh")";else echo -e "Firewall Suite Status: $S_MAIN";fi; echo ""; echo " 1. Install / Update"; echo " 2. Manage Cron"; echo " 3. Run Manager"; echo " 4. Run Monitor"; echo " 5. Uninstall Suite"; echo " 6. History aggregation settings"; echo ""; echo " 0. Back"; echo ""; echo -n "Select: "; read -r op
+        if [ "${KT_MANAGED_PACKAGE:-false}" = true ];then echo "Firewall suite: $(kt_component_version keenetic-firewall) | Monitor script: $(get_version "$FW_CORE_LOCAL") | Stats script: $(get_version "$BIN_DIR/firewall_stats.sh")";else echo -e "Firewall Suite Status: $S_MAIN";fi; echo ""; echo " 1. Install / Update"; echo " 2. Manage Cron"; echo " 3. Run Manager"; echo " 4. Run Monitor"; echo " 5. Uninstall Suite"; echo " 6. History aggregation settings"; echo " 7. Diagnostics (services, hook and database)"; echo ""; echo " 0. Back"; echo ""; echo -n "Select: "; read -r op
         case $op in
             1) if [ "${KT_MANAGED_PACKAGE:-false}" = true ];then kt_managed_update keenetic-firewall;pause;continue;fi
                header; check_and_install_deps "$DEPS_FW"; RES_DEPS=$?
@@ -2490,6 +2485,7 @@ EOF
             3) [ -f "$BIN_DIR/firewall_manager.sh" ] && run_protected "$BIN_DIR/firewall_manager.sh" || { echo "Missing"; sleep 1; };;
             4) [ -f "$BIN_DIR/firewall_monitor" ] && run_protected "$BIN_DIR/firewall_monitor" || { echo "Missing"; sleep 1; };;
             6) /opt/bin/bash /opt/bin/firewall_history menu; pause ;;
+            7) kt_diagnostics --services firewall; kt_diagnostics --firewall; pause ;;
             5) /opt/bin/keentool_uninstall --tool firewall --keep-data; echo 'Preview only; apply via keentool --uninstall --tool firewall --keep-data --apply'; pause ;;
             0) return ;;
         esac

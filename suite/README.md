@@ -1,4 +1,4 @@
-# KeenTool coordinated package 2.0.30 — stable source package
+# KeenTool coordinated package 2.0.31 — stable source package
 
 KeenTool integrates a router dashboard, dual-stack firewall, connection and traffic history, SMB backups, notifications, Entware maintenance, Security & Health and administrator Settings for Keenetic/Entware.
 
@@ -14,7 +14,7 @@ The complete suite is the supported installation unit. Shared runtime, security 
 
 Remote update: `keentool --check-updates` checks GitHub; `keentool --update` shows component versions and changes, asks for confirmation, then downloads/verifies and installs the coordinated stable suite. `keentool_update --component keenetic-firewall --check` checks the firewall version, every owned file and shared dependency; `keentool_update --repair` explicitly verifies/repairs the entire installed package. Public legacy installations migrate through their existing Update KeenTool menu, using a self-contained entry before shared libraries load. Pinned alpha installations run bootstrap.sh once.
 
-Release date: 2026-12-02. Firewall 4.0.15 adds the optional Compact profile and IPdeny download fallback. Installer 1.0.10 and KeenTool manager 2.0.16 are unchanged.
+Release date: 2026-12-02. KeenTool 2.0.17 and Firewall 4.0.16 add live service and read-only firewall database diagnostics. Installer 1.0.10 is unchanged.
 
 All six pages display their component version in the copyright footer. Development banners are removed. Generated Ping and Traffic pages adopt the new template at their next run or with force.
 

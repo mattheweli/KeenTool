@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENETIC FIREWALL MANAGER v3.0.0
+# KEENETIC FIREWALL MANAGER v3.0.1
 # Release: 2026-10-22 | Stable. See CHANGELOG.md for release details.
 
 
@@ -54,7 +54,7 @@ BOLD='\033[1m'; DIM='\033[2m'
 show_header() {
     clear
     echo -e "${BLUE}=================================================${NC}"
-    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.0${NC}"
+    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.1${NC}"
     echo -e "${BLUE}=================================================${NC}"
 }
 
@@ -991,25 +991,11 @@ do_health_check() {
     # 1. SYSTEM HEALTH
     echo -e "\n${BOLD}1. System Components${NC}"
     
-    # Check Logging Daemon (ULOGD)
-    # Robust check with ps
-    if ps | grep -v grep | grep -q "ulogd"; then 
-        echo -e "   Logger (ULOGD):     ${GREEN}RUNNING${NC}"
-    else 
-        echo -e "   Logger (ULOGD):     ${RED}STOPPED (No logs will be recorded)${NC}"
-    fi
-
-    # Check Scheduler (CRON & JOB) - ROBUST FIX
-    # Check both 'crond' and 'cron' using ps
-    if ! ps | grep -v grep | grep -qE "cron"; then 
-        echo -e "   Scheduler (CRON):   ${RED}STOPPED (Daemon not running)${NC}"
-    else 
-        # Daemon is running, verify if the job exists directly in the config file
-        if grep -q "update_blocklist.sh" /opt/etc/crontab 2>/dev/null; then
-            echo -e "   Scheduler (CRON):   ${GREEN}ACTIVE (Jobs scheduled)${NC}"
-        else
-            echo -e "   Scheduler (CRON):   ${YELLOW}WARNING (Daemon ON, but Jobs MISSING)${NC}"
-        fi
+    local diagnostics=${KT_DIAGNOSTICS:-/opt/lib/keentool/diagnostics.sh}
+    if [ -r "$diagnostics" ];then
+        bash "$diagnostics" --services firewall
+    else
+        echo 'Service diagnostics helper unavailable; use KeenTool package repair.'
     fi
 
     # Check Kernel Modules
@@ -1120,6 +1106,12 @@ do_health_check() {
 		check_chain "ip6tables" "BLACKLIST6" "BLOCKLIST_IN6"
     fi
     
+    echo
+    if [ -r "$diagnostics" ];then
+        bash "$diagnostics" --firewall || :
+    else
+        echo 'Hook and database diagnostics helper unavailable.'
+    fi
     echo ""
     pause
 }

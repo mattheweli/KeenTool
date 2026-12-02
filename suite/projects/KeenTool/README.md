@@ -2,7 +2,7 @@
 
 **A package manager and monitoring dashboard for Keenetic routers running Entware.** Manage the firewall, WAN/PPP connectivity, traffic history, SMB backups, notifications and Entware maintenance from a consistent CLI and web interface.
 
-Current coordinated package: **2.0.30**; KeenTool manager: **2.0.16**. The Main Dashboard is independently versioned **2.0.4**, while remaining in this repository.
+Current coordinated package: **2.0.31**; KeenTool manager: **2.0.17**. The Main Dashboard is independently versioned **2.0.4**, while remaining in this repository.
 
 ![System Dashboard: firewall, traffic, connection and security summaries](https://raw.githubusercontent.com/mattheweli/KeenTool/main/docs/screenshots/dashboard.png)
 
@@ -10,9 +10,9 @@ Current coordinated package: **2.0.30**; KeenTool manager: **2.0.16**. The Main 
 
 | Component | Version | Purpose |
 |---|---:|---|
-| KeenTool manager | 2.0.16 | Installation, configuration, verified updates and maintenance |
+| KeenTool manager | 2.0.17 | Installation, configuration, verified updates and maintenance |
 | Main Dashboard | 2.0.4 | Shared overview and readable system/application logs |
-| [Firewall](https://github.com/mattheweli/keenetic-firewall) | 4.0.15 | IPv4/IPv6 filtering, blocklists, diagnostics and history |
+| [Firewall](https://github.com/mattheweli/keenetic-firewall) | 4.0.16 | IPv4/IPv6 filtering, blocklists, diagnostics and history |
 | [Connection Monitor](https://github.com/mattheweli/keenetic-pingtool) | 2.0.2 | Latency, jitter, packet loss and PPP event correlation |
 | [Traffic Manager](https://github.com/mattheweli/Traffic_manager) | 2.0.1 | vnStat history, projections and multi-interface views |
 | [SMB Backup](https://github.com/mattheweli/SMB_Backup_tool) | 2.0.1 | Scheduled archives, read-back verification and retention |
@@ -124,3 +124,5 @@ KeenTool H now shows a grouped Security Monitoring menu with current/effective e
 ## Installation analytics
 
 Legacy-compatible install/update analytics are enabled by default after successful installation. The existing random installation ID is preserved. Requests contain the event and ID only; the statistics endpoint can see the source IP. Manage this in KeenTool menu **i** or `keentool --analytics status|on|off|retry`. Use `--no-analytics` during installation/update to persist opt-out. See [analytics details](https://github.com/mattheweli/KeenTool/blob/main/suite/docs/ANALYTICS.md).
+
+**Runtime diagnostics:** open the main menu's **Diagnostics** or run `keentool --doctor`. The report distinguishes live Entware processes from installed binaries, paused processes and scheduled jobs. **Firewall Suite → 7. Diagnostics** (also `keentool --firewall-doctor`) checks the installed kernel hook, SQLite integrity and schema, storage mode and the most recent statistics timestamps. The checks do not restart services, apply rules or repair databases.

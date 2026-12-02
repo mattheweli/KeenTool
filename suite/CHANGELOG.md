@@ -1,5 +1,13 @@
 # Stable changelog — 2026-10-28
 
+## Coordinated package 2.0.31 / KeenTool 2.0.17 / Firewall 4.0.16 — 2026-12-02
+
+- Verify live Entware daemon processes and distinguish stopped, paused, missing and unverifiable instances. Report configured cron jobs separately.
+- Add read-only firewall hook and SQLite diagnostics in Firewall Suite menu 7 and keentool --firewall-doctor: integrity, required schema, storage, reusable space and latest samples.
+- Use the same checks from Firewall Manager diagnostics while retaining its chain and set information.
+
+Installer and other components are unchanged.
+
 ## Coordinated package 2.0.30 / Firewall 4.0.15 — 2026-12-02
 
 - Add optional Compact firewall history (3/7/30 days), with backup-first packed hit storage and reversible SQL port encoding. Existing databases and profiles are preserved during upgrade.
