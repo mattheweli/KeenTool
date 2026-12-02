@@ -1,5 +1,9 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased
+
+- Identify the Entware syslog-ng daemon by its executable even when its process name differs or it runs from libexec; do not count a supervisor alone as a running daemon.
+
 ## Coordinated package 2.0.31 / KeenTool 2.0.17 / Firewall 4.0.16 — 2026-12-02
 
 - Verify live Entware daemon processes and distinguish stopped, paused, missing and unverifiable instances. Report configured cron jobs separately.

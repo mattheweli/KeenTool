@@ -81,6 +81,15 @@ except sqlite3.Error as e:
     has(r, 'System log (syslog-ng)', 'NOT INSTALLED')
     has(r, 'Security monitoring', 'RUNNING')
     has(r, 'PPP/WAN monitor', 'DISABLED')
+    syslog_dir = opt / 'libexec'
+    syslog_dir.mkdir()
+    syslog = executable(syslog_dir / 'syslog-ng')
+    process(106, 'syslog-ng', syslog)
+    (proc / '106/cmdline').write_bytes(b'supervising syslog-ng\0')
+    has(run('--services'), 'System log (syslog-ng)', 'STOPPED')
+    process(107, 'renamed-worker', syslog)
+    process(108, 'syslog-ng', executable(work / 'native-syslog-ng'))
+    has(run('--services'), 'System log (syslog-ng)', 'PID(s): 107')
     process(104, 'crond', cron)
     has(run('--services'), 'Scheduler (cron)', 'PID(s): 104')
 
