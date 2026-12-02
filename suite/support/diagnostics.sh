@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENTOOL DIAGNOSTICS v1.0.0 — read-only runtime and firewall database checks.
+# KEENTOOL DIAGNOSTICS v1.0.1 — read-only runtime and firewall database checks.
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/opt/usr/bin:/opt/usr/sbin:/usr/sbin:/usr/bin:/sbin:/bin}
 export LC_ALL=C
 opt=${KT_DIAG_OPT:-/opt}
@@ -15,12 +15,34 @@ row() { printf '  %-23s %-20s %s\n' "$1" "$2" "${3:-}"; }
 bounded() { command timeout "$@"; }
 
 declare -A live paused
+# The daemon can have a renamed comm and an executable under libexec.
+# Keep the expected executable identity independent of its process title.
+daemon_dirs=(bin sbin usr/bin usr/sbin)
+syslog_dirs=("${daemon_dirs[@]}" libexec usr/libexec)
+
 scan_processes() {
-    local d name stat fields
+    local d name stat fields title dir
+    local -a syslog_bins=()
+    for dir in "${syslog_dirs[@]}";do
+        [ ! -x "$opt/$dir/syslog-ng" ] || syslog_bins+=("$opt/$dir/syslog-ng")
+    done
     [ -r "$proc/self/stat" ] || return 1
     for d in "$proc"/[0-9]*; do
         IFS= read -r name 2>/dev/null < "$d/comm" || continue
-        case "$name" in lighttpd|ulogd|ulogd2|crond|cron|vnstatd|syslog-ng) ;; *) continue;; esac
+        case "$name" in
+            lighttpd|ulogd|ulogd2|crond|cron|vnstatd|syslog-ng) ;;
+            *)
+                # Only a verified executable may override an unexpected comm.
+                for dir in "${syslog_bins[@]}";do
+                    if [[ "$d/exe" -ef "$dir" ]];then name=syslog-ng;break;fi
+                done
+                [ "$name" = syslog-ng ] || continue;;
+        esac
+        if [ "$name" = syslog-ng ];then
+            title=''
+            IFS= read -r -d '' title 2>/dev/null < "$d/cmdline" || :
+            case "$title" in 'supervising syslog-ng'|'supervising syslog-ng '*) continue;;esac
+        fi
         IFS= read -r stat 2>/dev/null < "$d/stat" || continue
         fields=${stat##*) }
         case "$fields" in
@@ -37,8 +59,11 @@ scan_processes() {
 daemon() {
     local label=$1 name dir pid file found='' other='' stopped='' unknown='' installed=false init
     shift
+    local -a dirs
     for name; do
-        for dir in bin sbin usr/bin usr/sbin; do
+        dirs=("${daemon_dirs[@]}")
+        [ "$name" != syslog-ng ] || dirs=("${syslog_dirs[@]}")
+        for dir in "${dirs[@]}"; do
             file=$opt/$dir/$name
             [ -x "$file" ] || continue
             installed=true
@@ -49,7 +74,7 @@ daemon() {
         for pid in ${live[$name]:-}; do
             if [ ! -e "$proc/$pid/exe" ];then unknown+=" $pid";continue;fi
             local match=false
-            for dir in bin sbin usr/bin usr/sbin; do
+            for dir in "${dirs[@]}"; do
                 file=$opt/$dir/$name
                 if [[ -x "$file" && "$proc/$pid/exe" -ef "$file" ]];then match=true;break;fi
             done

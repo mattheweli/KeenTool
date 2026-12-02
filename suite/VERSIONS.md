@@ -76,4 +76,4 @@ Dashboard component: 2.0.4, independently tracked in RELEASE.json while staying 
 
 | `support/analytics.php` | 1.0.0 | `/opt/lib/keentool/analytics.php` |
 | `support/backup_manager` | 1.0.1 | `/opt/bin/keentool_backup_manager` |
-| `support/diagnostics.sh` | 1.0.0 | `/opt/lib/keentool/diagnostics.sh` |
+| `support/diagnostics.sh` | 1.0.1 | `/opt/lib/keentool/diagnostics.sh` |
