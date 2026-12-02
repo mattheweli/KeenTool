@@ -60,5 +60,6 @@
   "support/keentool_db": "shared",
   "support/security_menu.php": "keenetic-firewall",
   "support/analytics.php": "KeenTool",
-  "support/backup_manager": "KeenTool"
+  "support/backup_manager": "KeenTool",
+  "support/diagnostics.sh": "shared"
 }

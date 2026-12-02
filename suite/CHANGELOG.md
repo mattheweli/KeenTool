@@ -1,5 +1,9 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased
+
+- Verify Entware daemon processes and separate scheduled jobs from running services. Add read-only Firewall Suite diagnostics for the hook, SQLite integrity, schema, storage, and most recent samples.
+
 ## Coordinated package 2.0.30 / Firewall 4.0.15 — 2026-12-02
 
 - Add optional Compact firewall history (3/7/30 days), with backup-first packed hit storage and reversible SQL port encoding. Existing databases and profiles are preserved during upgrade.

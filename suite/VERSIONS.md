@@ -1,6 +1,6 @@
 # Stable component versions — 2026-10-23
 
-Suite/package release: **2.0.30** (manager **2.0.16**). Installer: **1.0.10**. Package manifest: **62 targets**.
+Suite/package release: **2.0.30** (manager **2.0.16**). Installer: **1.0.10**. Package manifest: **63 targets**.
 
 | Source | Stable version | Installed path |
 |---|---|---|
@@ -14,7 +14,7 @@ Suite/package release: **2.0.30** (manager **2.0.16**). Installer: **1.0.10**. P
 | `projects/keenetic-firewall/scripts/firewall_monitor` | 4.0.0 | `/opt/bin/firewall_monitor` |
 | `projects/keenetic-firewall/scripts/vpn_scan.sh` | 2.0.0 | `/opt/bin/vpn_scan.sh` |
 | `projects/keenetic-firewall/scripts/abuse_reporter.sh` | 3.0.0 | `/opt/bin/abuse_reporter.sh` |
-| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.0 | `/opt/bin/firewall_manager.sh` |
+| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.1 | `/opt/bin/firewall_manager.sh` |
 | `projects/keenetic-firewall/scripts/update_blocklist.sh` | 3.0.1 | `/opt/bin/update_blocklist.sh` |
 | `projects/keenetic-firewall/scripts/firewall_stats.sh` | 4.0.3 | `/opt/bin/firewall_stats.sh` |
 | `projects/keenetic-firewall/scripts/100-firewall.sh` | 3.0.1 | `/opt/etc/ndm/netfilter.d/100-firewall.sh` |
@@ -76,3 +76,4 @@ Dashboard component: 2.0.4, independently tracked in RELEASE.json while staying 
 
 | `support/analytics.php` | 1.0.0 | `/opt/lib/keentool/analytics.php` |
 | `support/backup_manager` | 1.0.1 | `/opt/bin/keentool_backup_manager` |
+| `support/diagnostics.sh` | 1.0.0 | `/opt/lib/keentool/diagnostics.sh` |

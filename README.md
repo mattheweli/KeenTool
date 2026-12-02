@@ -126,3 +126,5 @@ KeenTool H now shows a grouped Security Monitoring menu with current/effective e
 ## Installation analytics
 
 Legacy-compatible install/update analytics are enabled by default after successful installation. The existing random installation ID is preserved. Requests contain the event and ID only; the statistics endpoint can see the source IP. Manage this in KeenTool menu **i** or `keentool --analytics status|on|off|retry`. Use `--no-analytics` during installation/update to persist opt-out. See [analytics details](https://github.com/mattheweli/KeenTool/blob/main/suite/docs/ANALYTICS.md).
+
+**Runtime diagnostics:** open the main menu's **Diagnostics** or run `keentool --doctor`. The report distinguishes live Entware processes from installed binaries, paused processes and scheduled jobs. **Firewall Suite → 7. Diagnostics** (also `keentool --firewall-doctor`) checks the installed kernel hook, SQLite integrity and schema, storage mode and the most recent statistics timestamps. The checks do not restart services, apply rules or repair databases.
