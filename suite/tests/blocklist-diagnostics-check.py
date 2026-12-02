@@ -8,6 +8,10 @@ p=Path(os.environ['FIXTURE']);a=sys.argv[1:];name=Path(sys.argv[0]).name
 if name=='curl':
  calls=p/'curl-calls.json';history=json.loads(calls.read_text()) if calls.exists() else [];history.append(a);calls.write_text(json.dumps(history))
  mode=os.environ.get('FETCH_MODE','valid');codes={'http':(22,'404'),'dns':(6,'000'),'connect':(7,'000'),'timeout':(28,'000'),'tls':(60,'000')}
+ if mode=='alternate':
+  if any('/aggregated/' in arg for arg in a):print('404',end='');sys.exit(22)
+ elif mode=='http2':
+  if '--http1.1' not in a:print('200',end='');sys.exit(92)
  if mode=='fallback' and '--ipv4' in a:print('000',end='');sys.exit(7)
  if mode in codes:rc,status=codes[mode];print(status,end='');sys.exit(rc)
  Path(a[a.index('-o')+1]).write_text('invalid source\n' if mode=='empty' else '2001:db8::1\n2001:db8::2\n');print('200',end='');sys.exit(0)
@@ -59,6 +63,13 @@ update_sources inet6 GeoBlock6 "$2" "$1/backup" "$1/diff"
   event,_=run(mode,mode);assert event[5]==code and 'No valid cache' in event[6],event
  event,_=run('exclusion-detail',success=True,GEOIP_V6_EXCLUDE_COUNTRIES='kp');assert 'Explicit IPv6 country exclusions: kp' in event[6] and event[7]==''
  event,_=run('fallback','fallback',success=True);calls=json.loads((top/'fallback/curl-calls.json').read_text());assert len(calls)==2 and '--ipv4' in calls[0] and '--ipv4' not in calls[1] and '--retry-connrefused' in calls[0]
+ event,_=run('alternate','alternate',success=True)
+ calls=json.loads((top/'alternate/curl-calls.json').read_text())
+ assert len(calls)==2 and any('/blocks/cn.zone' in arg for arg in calls[1]) and event[7]==''
+ assert (top/'alternate/cache'/(hashlib.sha256(('inet6|'+url).encode()).hexdigest()+'.list')).is_file()
+ event,_=run('http2','http2',success=True)
+ calls=json.loads((top/'http2/curl-calls.json').read_text());assert len(calls)==2 and '--http1.1' in calls[1]
+ event,_=run('missing-both','http');assert 'both IPv6 zone files' in event[6] and 'exclusions for cn' in event[6]
  event,_=run('invalid-cache','http',cached='invalid');assert event[4]=='rejected'
  event,_=run('cache','http',cached=True,success=True);assert event[4]=='installed' and 'HTTP 404' in event[7] and 'cached source used' in event[7]
  for kind,words in [('capacity','capacity'),('memory','memory allocation'),('invalid','line 2')]:

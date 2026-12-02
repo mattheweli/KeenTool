@@ -1,6 +1,6 @@
 #!/opt/bin/bash
-# BLOCKLIST UPDATER v3.0.0
-# Release: 2026-10-22 | Stable. See CHANGELOG.md for release details.
+# BLOCKLIST UPDATER v3.0.1
+# Release: 2026-12-02 | Stable. See CHANGELOG.md for release details.
 
 set -o pipefail
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
@@ -30,7 +30,7 @@ source_label() {
     esac
 }
 fetch_source() {
-    local family=$1 url=$2 destination=$3 key raw clean cache label status rc code message family_label=IPv4
+    local family=$1 url=$2 destination=$3 key raw clean cache label status rc code message alternate country missing_zone=false family_label=IPv4
     key=$(printf '%s|%s' "$family" "$url" | sha256sum);key=${key%% *}
     cache="$CACHE_DIR/$key.list";raw="$KT_WORKDIR/raw_$key";clean="$KT_WORKDIR/clean_$key";label=$(source_label "$url")
     [ "$family" != inet6 ] || family_label=IPv6
@@ -46,6 +46,16 @@ fetch_source() {
     if [ "${#transport[@]}" -gt 0 ] && [[ "$rc" = 6 || "$rc" = 7 || "$rc" = 28 || "$rc" = 35 ]];then
         # Address-family fallback affects HTTP transport only, never prefix validation.
         status=$(curl "${opts[@]}" -w '%{http_code}' "$url" -o "$raw" 2>"$KT_WORKDIR/curl_$key.err");rc=$?
+    fi
+    if [[ "$url" = https://www.ipdeny.com/* && "$rc" = 92 ]];then
+        status=$(curl "${opts[@]}" --http1.1 -w '%{http_code}' "$url" -o "$raw" 2>"$KT_WORKDIR/curl_$key.err");rc=$?
+    fi
+    if [[ "$url" =~ ^https://www\.ipdeny\.com/ipv6/ipaddresses/aggregated/([a-z]{2})-aggregated\.zone$ && "$family" = inet6 && "$rc" = 22 && "$status" = 404 ]];then
+        country=${BASH_REMATCH[1]}
+        alternate="https://www.ipdeny.com/ipv6/ipaddresses/blocks/$country.zone"
+        # Same provider and country; validate and cache under the canonical source key.
+        status=$(curl "${opts[@]}" -w '%{http_code}' "$alternate" -o "$raw" 2>"$KT_WORKDIR/curl_$key.err");rc=$?
+        if [[ "$rc" = 22 && "$status" = 404 ]];then missing_zone=true;fi
     fi
     [[ "$status" =~ ^[0-9]{3}$ ]] || status=unknown
     if [ "$rc" = 0 ];then
@@ -69,6 +79,9 @@ fetch_source() {
             *)code=download_failed;message="$label: download failed (curl exit $rc, HTTP $status).";;
         esac
     fi
+    if [ "$missing_zone" = true ];then
+        message="$label: HTTP 404 for both IPv6 zone files."
+    fi
     if [ -s "$cache" ] && valid_list "$family" "$cache" | sort -u > "$clean" && [ -s "$clean" ];then
         LIST_SOURCE_WARNINGS="${LIST_SOURCE_WARNINGS:+$LIST_SOURCE_WARNINGS }$message Previous cached source used."
         kt_log "$message Previous cached source used."
@@ -76,6 +89,9 @@ fetch_source() {
         return 0
     fi
     LIST_FAILURE_CODE=$code;LIST_FAILURE_DETAIL="${LIST_FAILURE_DETAIL:+$LIST_FAILURE_DETAIL }$message No valid cache is available; installed list retained."
+    if [ "$missing_zone" = true ];then
+        LIST_FAILURE_DETAIL+=" Review IPv6-only GeoIP exclusions for $country; IPv4 is separate."
+    fi
     kt_log "$LIST_FAILURE_DETAIL";return 1
 }
 list_security_event() {
