@@ -21,8 +21,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsSL --connect-timeout 15 --max-time 120 --retry 2 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 -o "$RUNNER_TEMP/busybox-1.37.0.tar.bz2"
-          printf '%s  %s\n' 3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4 "$RUNNER_TEMP/busybox-1.37.0.tar.bz2" | sha256sum -c -
+          archive="$RUNNER_TEMP/busybox-1.37.0.tar.bz2"
+          expected=3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4
+          verified=false
+          for url in \
+            https://busybox.net/downloads/busybox-1.37.0.tar.bz2 \
+            https://sources.buildroot.net/busybox/busybox-1.37.0.tar.bz2 \
+            https://downloads.openwrt.org/sources/busybox-1.37.0.tar.bz2; do
+            if curl -fsSL --connect-timeout 8 --max-time 40 "$url" -o "$archive" &&
+               printf '%s  %s\n' "$expected" "$archive" | sha256sum -c -; then
+              verified=true
+              break
+            fi
+          done
+          [ "$verified" = true ] || { echo 'No BusyBox source matched the pinned digest' >&2; exit 1; }
           tar -xjf "$RUNNER_TEMP/busybox-1.37.0.tar.bz2" -C "$RUNNER_TEMP"
           make -C "$RUNNER_TEMP/busybox-1.37.0" defconfig > "$RUNNER_TEMP/busybox-build.log" 2>&1
           sed -i 's/^CONFIG_TC=y/# CONFIG_TC is not set/' "$RUNNER_TEMP/busybox-1.37.0/.config"
