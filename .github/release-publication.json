@@ -1,0 +1,46 @@
+{
+  "repository": "mattheweli/KeenTool",
+  "release_id": 465926680,
+  "tag": "v2.0.30",
+  "target": "a003d59e43b457b63ecf4ff727ac1212315197cd",
+  "validated_run": 46828675574,
+  "pr": 31,
+  "operation_ref": "refs/heads/operations/publish-firewall-compact-20261202",
+  "merge": true,
+  "base_commit": "f8d1742f7d1f0f610b5ef5f5aed46612158c973d",
+  "source_tree": "a6be89e51db8878c10a1425df21ba5eca95f6b03",
+  "assets": {
+    "keentool-2.0.30-manifest.json": {
+      "size": 17894,
+      "digest": "sha256:fef6e59725747fb2dafe1c2762030d2fc4110e308ef1823b04d672325d750b62"
+    },
+    "keentool-2.0.30-manifest.json.sha256": {
+      "size": 96,
+      "digest": "sha256:aa7c7d359c8ec7f7e27e16600e165a811fe35ddd666410d36ce2a1b62ac70e8a"
+    },
+    "KeenTool-2.0.30-sources.tar.gz": {
+      "size": 1240463,
+      "digest": "sha256:c43b3b62a2677c06bbc9b5abf72363575ac9910258123de52e1c982ae5c022b3"
+    },
+    "KeenTool-2.0.30-sources.tar.gz.sha256": {
+      "size": 97,
+      "digest": "sha256:b8af0555d9ed39be937010564f0a30d0bb3ef443ed04324e088e73fa01ba97e1"
+    },
+    "keentool-2.0.30.tar.gz": {
+      "size": 878427,
+      "digest": "sha256:543013934668fa912de7028de9dbc7600edb081cdf8de899930f84b9920f43e2"
+    },
+    "keentool-2.0.30.tar.gz.sha256": {
+      "size": 89,
+      "digest": "sha256:e0381957424bcc9dd05b107308cc8c2f7fe7597b994786303d8dc77640e5d34c"
+    },
+    "recover-firewall-upgrade.sh": {
+      "size": 6873,
+      "digest": "sha256:f786bf1397dd37faf6f20575bc34ccd52469f3e1e498e9768ab8f09593704388"
+    },
+    "recover-firewall-upgrade.sh.sha256": {
+      "size": 94,
+      "digest": "sha256:f35153f77cb08dec9cd2134fd6628ef5da1372125f3c1001b8e71dce1d521457"
+    }
+  }
+}
