@@ -28,6 +28,13 @@ smart_process(){ echo FORBIDDEN >> "$KT_TEST_CALLS"; };sanitize_and_reload_cron(
 KT_MANAGED_PACKAGE=true;FW_CORE_LOCAL="$KT_MANAGER_PATH";BIN_DIR=/fixture
 '''+firewall+'\naction_firewall\n'
  calls.unlink();r=subprocess.run(['bash','-c',script],input='1\n0\n',env=env,text=True,capture_output=True,timeout=10);assert r.returncode==0,r.stderr;assert calls.read_text().splitlines()==['keenetic-firewall'];assert 'Firewall suite: 4.0.1' in r.stdout and 'Monitor script: 4.0.0' in r.stdout
+ # The GeoIP shortcut opens local settings and does not go through the updater.
+ manager.write_text('#!/bin/bash\nprintf "MANAGER %s\\n" "$*" >> "$KT_TEST_CALLS"\n')
+ manager.chmod(0o755)
+ protected=source[source.index('run_protected() {'):source.index('# --- HEADLESS SELF-UPDATE')]
+ calls.unlink();r=subprocess.run(['bash','-c',protected+script],input='8\n0\n',env=env,text=True,capture_output=True,timeout=10)
+ assert r.returncode==0 and calls.read_text().splitlines()==['MANAGER --geoip'],r.stdout+r.stderr
+ assert '8. GeoIP countries and exclusions' in r.stdout
  # Main summary reports the firewall suite, not the monitor entry-point version.
  line=next(line for line in source.splitlines() if 'L3=' in line and 'kt_component_version keenetic-firewall' in line)
  script='KT_MANAGED_PACKAGE=true;FW_CORE_LOCAL="$KT_MANAGER_PATH";GREEN=;RESET=;DIM=;get_version(){ echo 3.0.0; };kt_component_version(){ echo 4.0.1; };'+line+';printf "%s" "$L3"'

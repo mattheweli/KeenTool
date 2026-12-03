@@ -1,5 +1,9 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased
+
+- Open GeoIP country settings directly from KeenTool's Firewall Suite menu. Saving changes schedules no extra jobs and leaves the update flow unchanged.
+
 ## Coordinated package 2.0.32 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
 
 - Set independent IPv4 and IPv6 GeoIP country exclusions in Firewall Manager and administrator Settings. Existing IPv6 exclusions remain in place.

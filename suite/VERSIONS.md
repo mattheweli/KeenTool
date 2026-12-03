@@ -4,7 +4,7 @@ Suite/package release: **2.0.32** (manager **2.0.17**). Installer: **1.0.10**. P
 
 | Source | Stable version | Installed path |
 |---|---|---|
-| `projects/KeenTool/keentool` | 2.0.17 | `/opt/bin/keentool` |
+| `projects/KeenTool/keentool` | 2.0.18 | `/opt/bin/keentool` |
 | `projects/KeenTool/index.html` | 2.0.4 | `/opt/var/www/index.html` |
 | `projects/KeenTool/email_sender.mod` | 2.0.0 | `/opt/bin/email_sender.mod` |
 | `projects/KeenTool/telegram_sender.mod` | 2.0.0 | `/opt/bin/telegram_sender.mod` |
@@ -14,7 +14,7 @@ Suite/package release: **2.0.32** (manager **2.0.17**). Installer: **1.0.10**. P
 | `projects/keenetic-firewall/scripts/firewall_monitor` | 4.0.0 | `/opt/bin/firewall_monitor` |
 | `projects/keenetic-firewall/scripts/vpn_scan.sh` | 2.0.0 | `/opt/bin/vpn_scan.sh` |
 | `projects/keenetic-firewall/scripts/abuse_reporter.sh` | 3.0.0 | `/opt/bin/abuse_reporter.sh` |
-| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.2 | `/opt/bin/firewall_manager.sh` |
+| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.3 | `/opt/bin/firewall_manager.sh` |
 | `projects/keenetic-firewall/scripts/update_blocklist.sh` | 3.0.2 | `/opt/bin/update_blocklist.sh` |
 | `projects/keenetic-firewall/scripts/firewall_stats.sh` | 4.0.3 | `/opt/bin/firewall_stats.sh` |
 | `projects/keenetic-firewall/scripts/100-firewall.sh` | 3.0.1 | `/opt/etc/ndm/netfilter.d/100-firewall.sh` |
