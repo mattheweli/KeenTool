@@ -1,11 +1,11 @@
-# KeenTool coordinated package 2.0.31
+# KeenTool coordinated package 2.0.32
 
-## Coordinated package 2.0.31 / KeenTool 2.0.17 / Firewall 4.0.16 — 2026-12-02
+## Coordinated package 2.0.32 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
 
-- Verify live Entware daemon processes and distinguish stopped, paused, missing and unverifiable instances. Report configured cron jobs separately.
-- Add read-only firewall hook and SQLite diagnostics in Firewall Suite menu 7 and keentool --firewall-doctor: integrity, required schema, storage, reusable space and latest samples.
-- Use the same checks from Firewall Manager diagnostics while retaining its chain and set information.
+- Configure independent IPv4 and IPv6 GeoIP country exclusions from administrator Settings or Firewall Manager.
+- Pick exclusions from the blocked countries. Existing IPv6 exclusions are preserved, and only the selected family skips the country feed on the next list update.
+- Report effective exceptions in Security & Health. Keep the currently installed GeoIP lists if a configuration would empty an enabled family.
 
-Installer and other components are unchanged.
+Update through KeenTool menu **u**. The manager, installer, firewall hook, and databases are unchanged. Existing IPv6 exceptions stay configured.
 
-Update through KeenTool menu u. Diagnostic commands do not restart services, apply rules or modify database contents.
+This prepared release is a draft; no router reboot or public deployment is claimed.
