@@ -148,13 +148,16 @@ with tempfile.TemporaryDirectory() as td:
  save_settings('traffic',{'MONTHLY_QUOTA_GB':750.5});assert 'EN_VPN="yes"' in dash.read_text() and 'PRIVATE_CUSTOM="do-not-return"' in dash.read_text()
  save_settings('security',{'management_networks':'10.9.8.7/24','monitor_interval':90})
  stored=json.loads((p/'opt/etc/keentool/security/settings.json').read_text());assert stored['management_networks']==['10.9.8.0/24'] and stored['monitor_interval']==90
- fw=save_settings('firewall',{'BANNED_COUNTRIES':'cn kp','GEOIP_V6_EXCLUDE_COUNTRIES':'kp','FW_LOG_RATE':3});assert fw['pending_id'] and pending.exists()
+ assert settings['groups']['firewall']['values']['GEOIP_V4_EXCLUDE_COUNTRIES']==''
+ fw=save_settings('firewall',{'BANNED_COUNTRIES':'cn kp ru','GEOIP_V4_EXCLUDE_COUNTRIES':'RU','GEOIP_V6_EXCLUDE_COUNTRIES':'kp','FW_LOG_RATE':3});assert fw['pending_id'] and pending.exists()
  assert request('settings_get')['pending']['pending_id']==fw['pending_id']
  save_settings('traffic',{'MONTHLY_QUOTA_GB':100},ok=False)
  request('confirm_policy',pending_id=fw['pending_id']);assert not pending.exists()
  old_fw=conf.read_bytes();fw=save_settings('firewall',{'ENABLE_FIREWALL':False});assert 'ENABLE_FIREWALL="false"' in conf.read_text()
  request('rollback_policy',pending_id=fw['pending_id']);assert conf.read_bytes()==old_fw
- save_settings('firewall',{'GEOIP_V6_EXCLUDE_COUNTRIES':'us'},ok=False)
+ assert 'GEOIP_V4_EXCLUDE_COUNTRIES="ru"' in conf.read_text() and 'GEOIP_V6_EXCLUDE_COUNTRIES="kp"' in conf.read_text()
+ for invalid in [{'GEOIP_V6_EXCLUDE_COUNTRIES':'us'},{'GEOIP_V4_EXCLUDE_COUNTRIES':'us'},{'GEOIP_V4_EXCLUDE_COUNTRIES':'kp'},{'GEOIP_V4_EXCLUDE_COUNTRIES':'cn kp ru'}]:
+  save_settings('firewall',invalid,ok=False);assert conf.read_bytes()==old_fw
  assert list((p/'opt/var/backups/keentool-settings').glob('*/firewall.conf'))
  # Exercise the real detached guardian independently of the CLI request process.
  (p/'opt/lib/keentool-security').mkdir(exist_ok=True)

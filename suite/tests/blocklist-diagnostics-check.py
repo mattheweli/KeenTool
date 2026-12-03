@@ -61,7 +61,7 @@ update_sources inet6 GeoBlock6 "$2" "$1/backup" "$1/diff"
   return event,state
  for mode,code in [('connect','download_connect'),('http','download_http'),('dns','download_dns'),('timeout','download_timeout'),('tls','download_tls'),('empty','source_empty')]:
   event,_=run(mode,mode);assert event[5]==code and 'No valid cache' in event[6],event
- event,_=run('exclusion-detail',success=True,GEOIP_V6_EXCLUDE_COUNTRIES='kp');assert 'Explicit IPv6 country exclusions: kp' in event[6] and event[7]==''
+ event,_=run('exclusion-detail',success=True,GEOIP_V4_EXCLUDE_COUNTRIES='ru',GEOIP_V6_EXCLUDE_COUNTRIES='kp');assert 'Explicit IPv6 country exclusions: kp' in event[6] and 'ru' not in event[6] and event[7]==''
  event,_=run('fallback','fallback',success=True);calls=json.loads((top/'fallback/curl-calls.json').read_text());assert len(calls)==2 and '--ipv4' in calls[0] and '--ipv4' not in calls[1] and '--retry-connrefused' in calls[0]
  event,_=run('alternate','alternate',success=True)
  calls=json.loads((top/'alternate/curl-calls.json').read_text())
@@ -82,12 +82,31 @@ update_sources inet6 GeoBlock6 "$2" "$1/backup" "$1/diff"
 
 with tempfile.TemporaryDirectory() as td:
  p=Path(td);selection=source.split('# GeoIP uses the same validated cache engine;',1)[1].split('# Source overlap',1)[0]
- for exclude in ['', 'kp']:
-  output=p/('default' if not exclude else 'excluded')
-  pre='BANNED_COUNTRIES="cn kp";GEOIP_V6_EXCLUDE_COUNTRIES="'+exclude+'";ENABLE_IPV6=true;FAILED=0;kt_log(){ :; };update_sources(){ printf "%s|%s\\n" "$2" "$3" >> "$1"; };'
-  # The first function argument is the address family, so capture to a dedicated path instead.
-  pre=pre[:pre.index('update_sources(){')]+'update_sources(){ printf "%s|%s\\n" "$2" "$3" >> "'+str(output)+'"; };'
-  result=subprocess.run(['bash','-c',pre+selection],capture_output=True,text=True);assert result.returncode==0,result.stderr
-  lines=output.read_text().splitlines();assert 'kp-aggregated.zone' in lines[0]
-  assert ('kp-aggregated.zone' in lines[1])==(not exclude)
-print('PASS: IPv6-only GeoIP exclusions are explicit; IPv4 country selection remains intact and the default keeps all configured countries.')
+ for v4,v6,rc in [('', '',0),('', 'kp',0),('kp','',0),('ru','kp',0),('cn kp ru','',1),('','cn kp ru',1)]:
+  output=p/'targets';output.write_text('')
+  pre=f'BANNED_COUNTRIES="cn kp ru";GEOIP_V4_EXCLUDE_COUNTRIES="{v4}";GEOIP_V6_EXCLUDE_COUNTRIES="{v6}";ENABLE_IPV6=true;FAILED=0;kt_log(){{ :; }};'
+  pre+='update_sources(){ printf "%s|%s\\n" "$2" "$3" >> "'+str(output)+'"; };\n'
+  result=subprocess.run(['bash','-c',pre+selection+'\nexit "$FAILED"'],capture_output=True,text=True);assert result.returncode==rc,result.stderr
+  lines=output.read_text().splitlines()
+  if rc:
+   assert lines==[],lines
+   continue
+  assert [line.split('|',1)[0] for line in lines]==['GeoBlock','GeoBlock6'],lines
+  for line,excluded in zip(lines,[v4,v6]):
+   for country in ('cn','kp','ru'):
+    assert (country+'-aggregated.zone' in line)==(country not in excluded.split()),line
+print('PASS: supported GeoIP exclusions affect only their selected family; empty enabled-family policies preserve installed lists.')
+
+manager=(Path(__file__).resolve().parents[1]/'projects/keenetic-firewall/scripts/firewall_manager.sh').read_text()
+menu=manager.split('# --- GEOIP SETUP MENU ---',1)[1].split('# --- FLUSH MENU',1)[0]
+mock="""
+show_header(){ :; }
+pause(){ :; }
+save_config(){ printf 'SAVED:%s|%s|%s\\n' "$BANNED_COUNTRIES" "$GEOIP_V4_EXCLUDE_COUNTRIES" "$GEOIP_V6_EXCLUDE_COUNTRIES"; }
+ENABLE_IPV6=true;BANNED_COUNTRIES='cn kp ru';GEOIP_V6_EXCLUDE_COUNTRIES=kp
+"""
+for inputs,expected in [('\n3\n\n','SAVED:cn kp ru|ru|kp'),('\n2\n\n','remove it from the blocked countries'),('\n4\n\n','Invalid country number.'),('\n1 2 3\nnone\n','Keep at least one IPv4'),('none\n','SAVED:||')]:
+ result=subprocess.run(['bash','-c',mock+menu+'\ndo_geoip_setup'],input=inputs,text=True,capture_output=True,check=True)
+ assert expected in result.stdout,result.stdout
+ assert ('SAVED:' in result.stdout)==expected.startswith('SAVED:'),result.stdout
+print('PASS: numbered CLI selections preserve existing exclusions and reject out-of-range, overlapping and empty-family policies.')
