@@ -83,6 +83,16 @@ with tempfile.TemporaryDirectory() as td:
   def fwstate():
    v=subprocess.run(command+['firewall-state',str(candidate)],env=env,text=True,capture_output=True);assert v.returncode==0,v.stderr;return json.loads(v.stdout)
   state=fwstate();assert state['needed'] and state['auto_apply'],state
+  if not fail_health:
+   healthy=root/'opt/bin/firewall_health';old_health=healthy.read_bytes();incoming=newhook.read_bytes()
+   probe=root/'health-called';healthy.write_text(f'#!/bin/bash\ntouch "{probe}"\nexit 1\n')
+   newhook.write_bytes(old_hook)
+   state=fwstate()
+   assert state=={'enabled':True,'hook_exists':True,'needed':False,'auto_apply':False} and not probe.exists(),state
+   newhook.write_bytes(incoming)
+   state=fwstate()
+   assert state['needed'] and not state['auto_apply'] and probe.exists(),state
+   healthy.write_bytes(old_health)
   hook.write_bytes(old_hook+b'\n# unrecognized local customization\n');assert not fwstate()['auto_apply'];hook.write_bytes(old_hook)
   config=root/'opt/etc/firewall.conf';old_conf=config.read_bytes();config.write_bytes(old_conf.replace(b'ENABLE_FIREWALL="true"',b'ENABLE_FIREWALL="false"'));assert not fwstate()['auto_apply'];config.write_bytes(old_conf)
   v=subprocess.run(command+['prepare',str(candidate),'upgrade','','0','0','keep'],env=env,text=True,capture_output=True);assert v.returncode==0,v.stdout+v.stderr;nextbackup=Path(v.stdout);shutil.copy(suite/'support/firewall_upgrade',nextbackup/'firewall_upgrade');nexttoken='b'*48
