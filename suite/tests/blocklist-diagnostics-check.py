@@ -110,3 +110,21 @@ for inputs,expected in [('\n3\n\n','SAVED:cn kp ru|ru|kp'),('\n2\n\n','remove it
  assert expected in result.stdout,result.stdout
  assert ('SAVED:' in result.stdout)==expected.startswith('SAVED:'),result.stdout
 print('PASS: numbered CLI selections preserve existing exclusions and reject out-of-range, overlapping and empty-family policies.')
+
+# Exercise the direct CLI entry with a temporary router configuration.
+with tempfile.TemporaryDirectory() as td:
+ p=Path(td);conf=p/'firewall.conf';white=p/'whitelist';white.write_text('')
+ script=manager.replace('CONF_FILE="/opt/etc/firewall.conf"',f'CONF_FILE="{conf}"').replace('WHITELIST_FILE="/opt/etc/firewall_whitelist.txt"',f'WHITELIST_FILE="{white}"')
+ forbidden=p/'unexpected'; called=p/'called'
+ forbidden.write_text(f'#!/bin/sh\ntouch "{called}"\nexit 99\n'); forbidden.chmod(0o755)
+ script=script.replace('/opt/bin/update_blocklist.sh',str(forbidden)).replace('/opt/etc/ndm/netfilter.d/100-firewall.sh',str(forbidden))
+ for input_text in ('', '\n'):
+  result=subprocess.run(['bash','-c',script,'firewall_manager.sh','--geoip'],input=input_text,text=True,capture_output=True,timeout=5)
+  assert result.returncode==1 and not conf.exists(),result.stdout+result.stderr
+ conf.write_text('ENABLE_FIREWALL="true"\nENABLE_IPV6="true"\nBANNED_COUNTRIES="cn kp ru"\nGEOIP_V6_EXCLUDE_COUNTRIES="kp"\n')
+ result=subprocess.run(['bash','-c',script,'firewall_manager.sh','--geoip'],input='\n3\n\n\n',text=True,capture_output=True,timeout=5)
+ assert result.returncode==0 and 'GeoIP configuration saved' in result.stdout and 'Show Live Monitor' not in result.stdout,result.stdout+result.stderr
+ assert not called.exists()
+ stored=conf.read_text()
+ assert 'GEOIP_V4_EXCLUDE_COUNTRIES="ru"' in stored and 'GEOIP_V6_EXCLUDE_COUNTRIES="kp"' in stored
+print('PASS: direct GeoIP entry saves the same family exclusions without opening the full manager or requiring a missing configuration to be created.')

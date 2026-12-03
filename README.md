@@ -33,7 +33,7 @@ Settings uses HTTPS administrator authentication, typed fields, presets/ranges a
 /opt/bin/bash /opt/bin/firewall_admin_password
 ```
 
-For a missing country feed, sign in as administrator and open **Settings → Firewall and blocklists → Blocklists and GeoIP**. Choose **Exclude from IPv4 GeoIP only** or **Exclude from IPv6 GeoIP only**. The same choices are under **Firewall Suite → Run Manager → Configuration & Ports → GeoIP Countries and Exclusions**. Keep the country in the blocked list to retain coverage for the other family. Save and confirm the web settings if prompted, then wait for the next scheduled update or run **Update Blocklists** from Firewall Manager. Keep at least one blocked country per enabled family when GeoIP is enabled.
+For a missing country feed, sign in as administrator and open **Settings → Firewall and blocklists → Blocklists and GeoIP**. Choose **Exclude from IPv4 GeoIP only** or **Exclude from IPv6 GeoIP only**. The same choices are under **Firewall Suite → GeoIP countries and exclusions**. Keep the country in the blocked list to retain coverage for the other family. Save and confirm the web settings if prompted, then wait for the next scheduled update or run **Update Blocklists** from Firewall Manager. Keep at least one blocked country per enabled family when GeoIP is enabled.
 
 ## Installation and safe updates
 

@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENETIC FIREWALL MANAGER v3.0.2
+# KEENETIC FIREWALL MANAGER v3.0.3
 # See CHANGELOG.md for release details.
 
 
@@ -54,7 +54,7 @@ BOLD='\033[1m'; DIM='\033[2m'
 show_header() {
     clear
     echo -e "${BLUE}=================================================${NC}"
-    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.2${NC}"
+    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.3${NC}"
     echo -e "${BLUE}=================================================${NC}"
 }
 
@@ -1177,6 +1177,18 @@ do_monitor() { if [ -x "$SCRIPT_MONITOR" ]; then "$SCRIPT_MONITOR"; else echo -e
 do_vpn() { if [ -x "$SCRIPT_VPN" ]; then if "$SCRIPT_VPN"; then echo -e "${GREEN}Done.${NC}"; else echo -e "${RED}Failed: see output/logs.${NC}"; fi; fi; pause; }
 do_report() { echo -e "${YELLOW}Sending Reports to AbuseIPDB...${NC}"; if [ -x "$SCRIPT_REPORTER" ]; then "$SCRIPT_REPORTER"; else echo -e "${RED}Reporter script missing${NC}"; fi; pause; }
 do_restart() { echo -e "${YELLOW}Restarting Firewall Hook (Applying Config)...${NC}"; if [ -x "$SCRIPT_HOOK" ]; then if table=filter "$SCRIPT_HOOK"; then echo -e "${GREEN}Done.${NC}"; else echo -e "${RED}Failed: see output/logs.${NC}"; fi; else echo -e "${RED}Hook script missing${NC}"; fi; pause; }
+
+# --- DIRECT SETTINGS ENTRY ---
+if [ "${1:-}" = --geoip ]; then
+    if [ ! -r "$CONF_FILE" ]; then
+        echo "Firewall configuration unavailable: $CONF_FILE" >&2
+        pause
+        exit 1
+    fi
+    load_config
+    do_geoip_setup
+    exit $?
+fi
 
 # --- MAIN MENU ---
 while true; do
