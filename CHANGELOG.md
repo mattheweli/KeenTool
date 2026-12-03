@@ -1,5 +1,10 @@
 # Stable changelog — 2026-10-28
 
+## Coordinated package 2.0.32 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
+
+- Set independent IPv4 and IPv6 GeoIP country exclusions in Firewall Manager and administrator Settings. Existing IPv6 exclusions remain in place.
+- Choose exclusions from the configured blocked countries. The blocklist updater skips only the selected country feeds for that family and reports the exclusions in Security & Health. An empty enabled-family selection is rejected without replacing its installed list.
+
 ## Coordinated package 2.0.31 / KeenTool 2.0.17 / Firewall 4.0.16 — 2026-12-02
 
 - Verify live Entware daemon processes and distinguish stopped, paused, missing and unverifiable instances. Report configured cron jobs separately.

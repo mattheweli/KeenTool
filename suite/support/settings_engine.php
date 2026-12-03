@@ -1,5 +1,5 @@
 <?php
-// KEENTOOL WEB SETTINGS v1.0.5 — 2026-10-23, stable.
+// KEENTOOL WEB SETTINGS v1.0.6
 // Typed fixed-file configuration only; never evaluate shell input or return unrelated secrets.
 if(PHP_SAPI!=='cli'||!function_exists('kdispatch')){http_response_code(403);exit(1);}
 function ksettingsspec() {
@@ -12,7 +12,8 @@ function ksettingsspec() {
     $add($f,'BYPASS_NETWORKS_V4','IPv4 bypass networks','networks','10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16',['family'=>4]);
     $add($f,'BYPASS_NETWORKS_V6','IPv6 bypass networks','networks','::1/128 fe80::/10',['family'=>6]);
     $add($f,'BANNED_COUNTRIES','GeoIP blocked country codes','countries','',['help'=>'Space-separated two-letter codes. Changes take effect at the next blocklist update.']);
-    $add($f,'GEOIP_V6_EXCLUDE_COUNTRIES','Explicit IPv6-only country exclusions','countries','',['help'=>'Optional. IPdeny does not publish an IPv6 feed for every country. Excluding a code omits its GeoIP IPv6 source only; IPv4 remains selected. No country is excluded automatically.']);
+    foreach([4,6] as $family)$add($f,"GEOIP_V{$family}_EXCLUDE_COUNTRIES","Exclude from IPv{$family} GeoIP only",'countries','',[
+        'optionsFrom'=>'BANNED_COUNTRIES','help'=>'Choose from the blocked countries. Changes take effect at the next blocklist update.']);
     $add($f,'SOURCES_V4','IPv4 blocklist sources','urls','https://iplists.firehol.org/files/firehol_level1.netset https://blocklist.greensnow.co/greensnow.txt');
     $add($f,'SOURCES_V6','IPv6 blocklist sources','urls','https://www.spamhaus.org/drop/dropv6.txt');
     $p=[];
@@ -41,7 +42,7 @@ function ksettingsspec() {
         if($unit!=='')$fields[$key]['unit']=$unit;
     };
     foreach($f as $key=>&$field){
-        $field['section']=str_starts_with($key,'ENABLE_')?'Protection':(str_starts_with($key,'CONNLIMIT_')?'Connection limits':(str_starts_with($key,'BF_')?'Brute-force detection':(str_starts_with($key,'FW_LOG_')?'Logging':(str_contains($key,'BYPASS')?'Bypasses':(in_array($key,['BAN_TIMEOUT','REPORT_COOLDOWN'],true)?'Ban and report timers':(in_array($key,['BANNED_COUNTRIES','GEOIP_V6_EXCLUDE_COUNTRIES','SOURCES_V4','SOURCES_V6'],true)?'Blocklists and GeoIP':'Services and ports'))))));
+        $field['section']=str_starts_with($key,'ENABLE_')?'Protection':(str_starts_with($key,'CONNLIMIT_')?'Connection limits':(str_starts_with($key,'BF_')?'Brute-force detection':(str_starts_with($key,'FW_LOG_')?'Logging':(str_contains($key,'BYPASS')?'Bypasses':(in_array($key,['BAN_TIMEOUT','REPORT_COOLDOWN'],true)?'Ban and report timers':(in_array($key,['BANNED_COUNTRIES','GEOIP_V4_EXCLUDE_COUNTRIES','GEOIP_V6_EXCLUDE_COUNTRIES','SOURCES_V4','SOURCES_V6'],true)?'Blocklists and GeoIP':'Services and ports'))))));
         if($field['type']==='ports')$field['help']='Ports 1–65535, separated by spaces. Use a colon for a range, for example 50000:51000.';
         elseif($field['type']==='interfaces')$field['help']=$key==='UPDATE_INTERFACE'?'One interface, or leave empty for automatic routing.':'Space-separated interface names; a trailing + matches a prefix.';
         elseif($field['type']==='networks')$field['help']='Space-separated IP addresses or CIDR networks. At most 32 networks.';
@@ -128,8 +129,14 @@ function ksettingssave($input,$actor) {
     if($name==='ping'&&isset($values['RETENTION_DAYS'])&&$values['RETENTION_DAYS']<$data['values']['RETENTION_DAYS'])throw new InvalidArgumentException('Lowering history retention can delete data; use the CLI explicitly.');
     if($name==='firewall'){
         $merged=array_merge($data['values'],$values);
-        foreach(explode(' ',$merged['GEOIP_V6_EXCLUDE_COUNTRIES']) as $code)if($code!==''&&!in_array($code,explode(' ',$merged['BANNED_COUNTRIES']),true))throw new InvalidArgumentException('IPv6 exclusions must also be selected GeoIP countries');
-        if($merged['ENABLE_IPV6']&&$merged['BANNED_COUNTRIES']!==''&&!array_diff(explode(' ',$merged['BANNED_COUNTRIES']),explode(' ',$merged['GEOIP_V6_EXCLUDE_COUNTRIES'])))throw new InvalidArgumentException('Keep at least one IPv6 GeoIP country selected; empty publication is not applied.');
+        $countries=explode(' ',$merged['BANNED_COUNTRIES']);
+        $excluded=[];
+        foreach([4,6] as $family){
+            $excluded[$family]=explode(' ',$merged["GEOIP_V{$family}_EXCLUDE_COUNTRIES"]);
+            foreach($excluded[$family] as $code)if($code!==''&&!in_array($code,$countries,true))throw new InvalidArgumentException("IPv{$family} exclusions must also be selected GeoIP countries");
+            if(($family===4||$merged['ENABLE_IPV6'])&&$merged['BANNED_COUNTRIES']!==''&&!array_diff($countries,$excluded[$family]))throw new InvalidArgumentException("Keep at least one IPv{$family} GeoIP country selected; an empty family list is not applied.");
+        }
+        if(array_filter(array_intersect($excluded[4],$excluded[6])))throw new InvalidArgumentException('To exclude a country from both families, remove it from the blocked countries instead.');
         if(count(preg_split('/\s+/',trim($merged['UPDATE_INTERFACE']),-1,PREG_SPLIT_NO_EMPTY))>1)throw new InvalidArgumentException('Select at most one download interface');
     }
     if($name==='ping'&&isset($values['WAN_LABEL'])&&str_contains($values['WAN_LABEL'],' '))throw new InvalidArgumentException('Use a single WAN label');

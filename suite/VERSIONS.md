@@ -1,6 +1,6 @@
 # Stable component versions — 2026-10-23
 
-Suite/package release: **2.0.31** (manager **2.0.17**). Installer: **1.0.10**. Package manifest: **63 targets**.
+Suite/package release: **2.0.32** (manager **2.0.17**). Installer: **1.0.10**. Package manifest: **63 targets**.
 
 | Source | Stable version | Installed path |
 |---|---|---|
@@ -14,8 +14,8 @@ Suite/package release: **2.0.31** (manager **2.0.17**). Installer: **1.0.10**. P
 | `projects/keenetic-firewall/scripts/firewall_monitor` | 4.0.0 | `/opt/bin/firewall_monitor` |
 | `projects/keenetic-firewall/scripts/vpn_scan.sh` | 2.0.0 | `/opt/bin/vpn_scan.sh` |
 | `projects/keenetic-firewall/scripts/abuse_reporter.sh` | 3.0.0 | `/opt/bin/abuse_reporter.sh` |
-| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.1 | `/opt/bin/firewall_manager.sh` |
-| `projects/keenetic-firewall/scripts/update_blocklist.sh` | 3.0.1 | `/opt/bin/update_blocklist.sh` |
+| `projects/keenetic-firewall/scripts/firewall_manager.sh` | 3.0.2 | `/opt/bin/firewall_manager.sh` |
+| `projects/keenetic-firewall/scripts/update_blocklist.sh` | 3.0.2 | `/opt/bin/update_blocklist.sh` |
 | `projects/keenetic-firewall/scripts/firewall_stats.sh` | 4.0.3 | `/opt/bin/firewall_stats.sh` |
 | `projects/keenetic-firewall/scripts/100-firewall.sh` | 3.0.1 | `/opt/etc/ndm/netfilter.d/100-firewall.sh` |
 | `projects/keenetic-firewall/scripts/S00ipset-load` | 2.0.0 | `/opt/etc/init.d/S00ipset-load` |
@@ -47,9 +47,9 @@ Suite/package release: **2.0.31** (manager **2.0.17**). Installer: **1.0.10**. P
 | `support/uninstall.sh` | 1.0.3 | `/opt/bin/keentool_uninstall` |
 | `projects/security/index.html` | 1.0.3 | `/opt/var/www/security/index.html` |
 | `assets/keentool-security-page.js` | 1.0.0 | `/opt/var/www/assets/keentool-security-page.js` |
-| `support/settings_engine.php` | 1.0.5 | `/opt/lib/keentool-security/settings_engine.php` |
-| `projects/settings/index.html` | 1.0.2 | `/opt/var/www/settings/index.html` |
-| `assets/keentool-settings.js` | 1.0.0 | `/opt/var/www/assets/keentool-settings.js` |
+| `support/settings_engine.php` | 1.0.6 | `/opt/lib/keentool-security/settings_engine.php` |
+| `projects/settings/index.html` | 1.0.3 | `/opt/var/www/settings/index.html` |
+| `assets/keentool-settings.js` | 1.0.1 | `/opt/var/www/assets/keentool-settings.js` |
 | `support/mail_layout.php` | 1.0.1 | `/opt/lib/keentool-mail/mail_layout.php` |
 | `assets/keentool-format.js` | 1.0.0 | `/opt/var/www/assets/keentool-format.js` |
 | `support/keentool_update` | 1.0.9 | `/opt/bin/keentool_update` |
@@ -62,7 +62,7 @@ Suite/package release: **2.0.31** (manager **2.0.17**). Installer: **1.0.10**. P
 
 | `support/dependencies.sh` | 1.0.0 | `/opt/lib/keentool/dependencies.sh` |
 
-Standalone bootstrap: 1.0.9. Installer entry: 1.0.10. Repository tags: KeenTool package v2.0.31 (manager 2.0.17); keenetic-firewall v4.0.16. Pingtool v2.0.2; Traffic v2.0.1; SMB v2.0.1. Each changed component advances its patch digit; the dependency helper remains at 1.0.0.
+Standalone bootstrap: 1.0.9. Installer entry: 1.0.10. Repository tags: KeenTool package v2.0.32 (manager 2.0.17); coordinated Firewall 4.0.17. Pingtool v2.0.2; Traffic v2.0.1; SMB v2.0.1. Each changed component advances its patch digit; the dependency helper remains at 1.0.0.
 
 Dashboard component: 2.0.4, independently tracked in RELEASE.json while staying in mattheweli/KeenTool. FILE_SCOPES.json assigns every install target to one component or the shared runtime. Selected component checks include shared dependencies; global checks cover all targets.
 

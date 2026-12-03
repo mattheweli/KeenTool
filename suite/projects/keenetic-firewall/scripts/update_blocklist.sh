@@ -1,6 +1,6 @@
 #!/opt/bin/bash
-# BLOCKLIST UPDATER v3.0.1
-# Release: 2026-12-02 | Stable. See CHANGELOG.md for release details.
+# BLOCKLIST UPDATER v3.0.2
+# See CHANGELOG.md for release details.
 
 set -o pipefail
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
@@ -114,7 +114,7 @@ staging_hint() {
     fi
 }
 swap_list() {
-    local set=$1 family=$2 input=$3 backup=$4 diff_file=$5 tmp old new expected=normal policy_sha policy_file error
+    local set=$1 family=$2 input=$3 backup=$4 diff_file=$5 tmp old new expected=normal policy_sha policy_file error exclusions= geo_family=
     [ -s "$input" ] || { reject_list "$set" merged_empty 'Merged list is empty; installed list retained.';return 1; }
     sort -u "$input" > "$KT_WORKDIR/sorted_$set" || { reject_list "$set" sort_failed 'List sorting failed; installed list retained.';return 1; }
     if [ "$family" = inet ] && command -v iprange >/dev/null;then
@@ -134,7 +134,11 @@ swap_list() {
     new=$(ipset save "$tmp" | awk '$1=="add"{n++}END{print n+0}') || { reject_list "$set" staging_read 'Staging prefix count could not be read; installed list retained.' "$old";ipset destroy "$tmp";return 1; }
     [[ "$new" =~ ^[0-9]+$ ]] && [ "$new" -gt 0 ] || { reject_list "$set" staging_empty 'Staging set is empty; installed list retained.' "$old";ipset destroy "$tmp";return 1; }
     policy_file="$CACHE_DIR/policy_$set.sha"
-    policy_sha=$(printf '%s' "$set|${BANNED_COUNTRIES:-}|${SOURCES_V4:-}|${SOURCES_V6:-}|${GEOIP_V6_EXCLUDE_COUNTRIES:-}" | sha256sum);policy_sha=${policy_sha%% *}
+    case "$set" in
+        GeoBlock) geo_family=IPv4; exclusions=${GEOIP_V4_EXCLUDE_COUNTRIES:-} ;;
+        GeoBlock6) geo_family=IPv6; exclusions=${GEOIP_V6_EXCLUDE_COUNTRIES:-} ;;
+    esac
+    policy_sha=$(printf '%s' "$set|${BANNED_COUNTRIES:-}|${SOURCES_V4:-}|${SOURCES_V6:-}|$exclusions" | sha256sum);policy_sha=${policy_sha%% *}
     if [ ! -f "$policy_file" ] || [ "$(cat "$policy_file")" != "$policy_sha" ];then expected=baseline;fi
     # GeoIP size changes are warning-only; invalid/empty/staging failures still stop publication.
     if [[ "$set" != GeoBlock* ]] && [ "${ALLOW_LARGE_LIST_SHRINK:-false}" != true ] && [ "$old" -gt 100 ] && [ "$new" -lt "$((old/4))" ];then
@@ -153,7 +157,7 @@ swap_list() {
     printf '%+d\n' "$((new-old))" > "$diff_file"
     printf '%s\n' "$policy_sha" > "$policy_file"
     local installed_detail='Validated prefixes installed and saved successfully.'
-    if [ "$set" = GeoBlock6 ] && [ -n "${GEOIP_V6_EXCLUDE_COUNTRIES:-}" ];then installed_detail+=" Explicit IPv6 country exclusions: $GEOIP_V6_EXCLUDE_COUNTRIES.";fi
+    if [ -n "$exclusions" ];then installed_detail+=" Explicit $geo_family country exclusions: $exclusions.";fi
     list_security_event "$set" "$old" "$new" "$expected" installed installed "$installed_detail" "${LIST_SOURCE_WARNINGS:-}"
     kt_log "$set installed: $new entries"
 }
@@ -181,14 +185,22 @@ if [ -n "$BANNED_COUNTRIES" ]; then
     urls4=""; urls6=""
     for country in $BANNED_COUNTRIES; do
         [[ "$country" =~ ^[a-z]{2}$ ]] || { kt_log "Invalid country: $country"; exit 1; }
-        urls4+=" https://www.ipdeny.com/ipblocks/data/aggregated/${country}-aggregated.zone"
+        case " ${GEOIP_V4_EXCLUDE_COUNTRIES:-} " in
+            *" $country "*)kt_log "GeoBlock: country $country explicitly excluded by the administrator";;
+            *)urls4+=" https://www.ipdeny.com/ipblocks/data/aggregated/${country}-aggregated.zone";;
+        esac
         case " ${GEOIP_V6_EXCLUDE_COUNTRIES:-} " in
             *" $country "*)kt_log "GeoBlock6: country $country explicitly excluded by the administrator";;
             *)urls6+=" https://www.ipdeny.com/ipv6/ipaddresses/aggregated/${country}-aggregated.zone";;
         esac
     done
-    update_sources inet GeoBlock "$urls4" /opt/etc/firewall_geoblock.save /opt/etc/firewall_geo_diff.dat || FAILED=1
-    [ "$ENABLE_IPV6" != true ] || update_sources inet6 GeoBlock6 "$urls6" /opt/etc/firewall_geoblock6.save /opt/etc/firewall_geo6_diff.dat || FAILED=1
+    if [ -z "$urls4" ] || { [ "$ENABLE_IPV6" = true ] && [ -z "$urls6" ]; }; then
+        kt_log "GeoIP settings exclude every country for an enabled family; installed GeoIP lists retained"
+        FAILED=1
+    else
+        update_sources inet GeoBlock "$urls4" /opt/etc/firewall_geoblock.save /opt/etc/firewall_geo_diff.dat || FAILED=1
+        [ "$ENABLE_IPV6" != true ] || update_sources inet6 GeoBlock6 "$urls6" /opt/etc/firewall_geoblock6.save /opt/etc/firewall_geo6_diff.dat || FAILED=1
+    fi
 else
     for set in GeoBlock GeoBlock6; do ipset flush "$set" 2>/dev/null || :; done
     : > /opt/etc/firewall_geoblock.save; : > /opt/etc/firewall_geoblock6.save

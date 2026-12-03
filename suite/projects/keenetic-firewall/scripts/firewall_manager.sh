@@ -1,6 +1,6 @@
 #!/opt/bin/bash
-# KEENETIC FIREWALL MANAGER v3.0.1
-# Release: 2026-10-22 | Stable. See CHANGELOG.md for release details.
+# KEENETIC FIREWALL MANAGER v3.0.2
+# See CHANGELOG.md for release details.
 
 
 export PATH=/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin
@@ -54,7 +54,7 @@ BOLD='\033[1m'; DIM='\033[2m'
 show_header() {
     clear
     echo -e "${BLUE}=================================================${NC}"
-    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.1${NC}"
+    echo -e "${BOLD}🛡️  KEENETIC FIREWALL MANAGER v3.0.2${NC}"
     echo -e "${BLUE}=================================================${NC}"
 }
 
@@ -175,7 +175,7 @@ load_config() {
 }
 
 save_config() {
-    local config_tmp
+    local config_tmp key
     config_tmp=$(mktemp "${CONF_FILE}.XXXXXX") || return 1
     [ ! -f "$CONF_FILE" ] || cp -p "$CONF_FILE" "${CONF_FILE}.previous" || { rm -f "$config_tmp";return 1; }
     echo "ENABLE_FIREWALL=\"$ENABLE_FIREWALL\"" > "$config_tmp" || { rm -f "$config_tmp";return 1; }
@@ -209,6 +209,9 @@ save_config() {
     done
     # Save GeoIP settings
     echo "BANNED_COUNTRIES=\"$BANNED_COUNTRIES\"" >> "$config_tmp" || { rm -f "$config_tmp";return 1; }
+    for key in GEOIP_V4_EXCLUDE_COUNTRIES GEOIP_V6_EXCLUDE_COUNTRIES; do
+        printf '%s="%s"\n' "$key" "${!key}" >> "$config_tmp" || { rm -f "$config_tmp";return 1; }
+    done
     echo "SOURCES_V4=\"$SOURCES_V4\"" >> "$config_tmp" || { rm -f "$config_tmp";return 1; }
     echo "SOURCES_V6=\"$SOURCES_V6\"" >> "$config_tmp" || { rm -f "$config_tmp";return 1; }
     # Preserve supported extensions such as NFLOG rate and explicit list-shrink overrides.
@@ -630,26 +633,77 @@ do_reporter_setup() {
 }
 
 # --- GEOIP SETUP MENU ---
+geoip_choose_exclusions() {
+    local family=$1 current=$2 input entry country index
+    local -a entries
+    geoip_choice=""
+    printf 'Exclude from IPv%s GeoIP only [%s]\n' "$family" "${current:-None}"
+    printf 'Enter numbers separated by spaces, press Enter to keep, or type none to clear: '
+    read -r input || return 1
+    case "$input" in
+        "") for country in $current; do
+                [[ " ${countries[*]} " == *" $country "* ]] && geoip_choice+=" $country"
+            done ;;
+        none) ;;
+        *) read -r -a entries <<< "$input"
+           for entry in "${entries[@]}"; do
+               [[ "$entry" =~ ^[1-9][0-9]{0,2}$ ]] && (( entry <= ${#countries[@]} )) ||
+                   { echo 'Invalid country number.'; return 1; }
+               index=$((entry-1)); country=${countries[index]}
+               [[ "$geoip_choice " == *" $country "* ]] || geoip_choice+=" $country"
+           done ;;
+    esac
+    geoip_choice=${geoip_choice# }
+}
 do_geoip_setup() {
+    local input country normalized="" geoip_choice="" exclude4="" exclude6="" i remaining
+    local -a countries=()
+    local BANNED_COUNTRIES="${BANNED_COUNTRIES:-}"
+    local GEOIP_V4_EXCLUDE_COUNTRIES="${GEOIP_V4_EXCLUDE_COUNTRIES:-}"
+    local GEOIP_V6_EXCLUDE_COUNTRIES="${GEOIP_V6_EXCLUDE_COUNTRIES:-}"
     show_header
     echo -e "${YELLOW}--- GEO-IP BLOCKING ---${NC}"
-    echo -e "Block entire countries using IPdeny aggregated zones."
-    echo -e "Current Banned Countries: ${CYAN}${BANNED_COUNTRIES:-None}${NC}"
-    echo ""
-    echo "Enter 2-letter country codes separated by space (e.g., cn ru kp ir)."
-    echo "Leave empty to disable GeoIP blocking."
-    echo ""
-    echo -n "Countries: "
-    read -r NEW_COUNTRIES
-    
-    # Normalize input to lowercase for IPdeny URLs
-    NEW_COUNTRIES=$(echo "$NEW_COUNTRIES" | tr '[:upper:]' '[:lower:]')
-    
-    BANNED_COUNTRIES="$NEW_COUNTRIES"
-    save_config
-    
-    echo -e "\n${GREEN}GeoIP configuration saved!${NC}"
-    echo "Run 'Update Blocklists' from the main menu to download and apply the blocks."
+    printf 'Blocked countries [%s]\n' "${BANNED_COUNTRIES:-None}"
+    printf 'Enter space-separated country codes, press Enter to keep, or type none to disable GeoIP: '
+    read -r input || return
+    input=$(printf '%s' "${input:-$BANNED_COUNTRIES}" | tr '[:upper:]' '[:lower:]')
+    if [ "$input" != none ]; then
+        for country in $input; do
+            [[ "$country" =~ ^[a-z]{2}$ ]] || { echo 'Use two-letter country codes.'; pause; return; }
+            [[ "$normalized " == *" $country "* ]] || { normalized+=" $country"; countries+=("$country"); }
+        done
+    fi
+    if (( ${#countries[@]} )); then
+        for i in "${!countries[@]}"; do printf '  %3d. %s\n' "$((i+1))" "${countries[i]^^}"; done
+        geoip_choose_exclusions 4 "$GEOIP_V4_EXCLUDE_COUNTRIES" || { pause; return; }
+        exclude4=$geoip_choice
+        geoip_choose_exclusions 6 "$GEOIP_V6_EXCLUDE_COUNTRIES" || { pause; return; }
+        exclude6=$geoip_choice
+        for country in $exclude4; do
+            if [[ " $exclude6 " == *" $country "* ]]; then
+                echo 'To exclude a country from both families, remove it from the blocked countries instead.'
+                pause; return
+            fi
+        done
+        for i in 4 6; do
+            [[ "$i" == 4 || "$ENABLE_IPV6" == true ]] || continue
+            remaining=0
+            input=$exclude4; [ "$i" != 6 ] || input=$exclude6
+            for country in "${countries[@]}"; do [[ " $input " == *" $country "* ]] || remaining=1; done
+            if [ "$remaining" = 0 ]; then
+                printf 'Keep at least one IPv%s GeoIP country selected.\n' "$i"
+                pause; return
+            fi
+        done
+    fi
+    BANNED_COUNTRIES=${normalized# }
+    GEOIP_V4_EXCLUDE_COUNTRIES=$exclude4
+    GEOIP_V6_EXCLUDE_COUNTRIES=$exclude6
+    if save_config; then
+        echo 'GeoIP configuration saved. Run Update Blocklists to apply it now, or wait for the next scheduled update.'
+    else
+        echo 'GeoIP configuration could not be saved.'
+    fi
     pause
 }
 
@@ -766,7 +820,7 @@ do_settings() {
         echo -e " 10) Auto-Ban Timeout ................... [$ST_TIMEOUT]"
         echo -e " 11) Brute-Force Sensitivity ........... [$ST_BF_SENS]"
         echo -e " 12) AbuseIPDB Settings ................ [${WHITE}Key & Cooldown${NC}]"
-        echo -e " 13) GeoIP Banned Countries ............ [${WHITE}${BANNED_COUNTRIES:-None}${NC}]"
+        echo -e " 13) GeoIP Countries and Exclusions .... [${WHITE}${BANNED_COUNTRIES:-None}${NC}]"
         echo -e " 14) Download via Interface (VPN) ...... [$UI_UPD_IF]"
         echo " 15) Network/interface/DNS bypasses ..... [Edit...]"
         echo ""
@@ -877,7 +931,7 @@ do_settings() {
             10) do_timeout_setup ;;
             11) do_bf_setup ;;
             12) do_reporter_setup ;;
-            13) do_geoip_setup ;;
+            13) do_geoip_setup; load_config ;;
             14) 
                 clear
                 echo -e "${CYAN}--- INTERFACE SELECTION WIZARD ---${NC}"

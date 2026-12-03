@@ -1,4 +1,4 @@
-/* KeenTool Settings v1.0.0 — 2026-10-22. Admin-only typed forms; no configuration HTML interpolation. */
+/* KeenTool Settings v1.0.1. Admin-only typed forms; no configuration HTML interpolation. */
 (() => {
  'use strict';
  const byId=id=>document.getElementById(id);
@@ -28,7 +28,36 @@
   if(input.dataset.min!==undefined&&value<Number(input.dataset.min)||input.dataset.max!==undefined&&value>Number(input.dataset.max))throw Error('Value outside the displayed allowed range.');
   return value;
  }
+ const countryCodes=value=>[...new Set(String(value??'').toLowerCase().split(/[ ,\s]+/).filter(code=>/^[a-z]{2}$/.test(code)))];
+ function countryExclusions(name,key,field,value){
+  const outer=document.createElement('fieldset');outer.className='settings-field settings-country-group';
+  const legend=document.createElement('legend');legend.textContent=field.label;
+  const list=document.createElement('div');list.className='settings-country-options';list.id=name+'__'+key+'__options';
+  const input=document.createElement('input');input.type='hidden';input.id=name+'__'+key;input.dataset.key=key;input.dataset.type=field.type;input.dataset.label=field.label;input.value=String(value??'');
+  const help=document.createElement('small');help.textContent=field.help;
+  const blocked=byId(name+'__'+field.optionsFrom);
+  const selected=new Set(countryCodes(value));
+  const names=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames(['en'],{type:'region'}):null;
+  const render=()=>{
+   const codes=countryCodes(blocked.value);
+   list.replaceChildren();
+   if(!codes.length){const empty=document.createElement('span');empty.textContent='Add blocked countries to enable exclusions.';list.append(empty);}
+   const sync=()=>{input.value=[...selected].filter(code=>codes.includes(code)).join(' ');};
+   for(const code of codes){
+    const label=document.createElement('label'), box=document.createElement('input'), caption=document.createElement('span');
+    const region=code.toUpperCase(), country=names?.of(region);
+    caption.textContent=country&&country!==region?country+' ('+region+')':region;
+    box.type='checkbox';box.value=code;box.checked=selected.has(code);
+    box.addEventListener('change',()=>{if(box.checked)selected.add(code);else selected.delete(code);sync();});
+    label.append(box,caption);list.append(label);
+   }
+   return sync;
+  };
+  render();blocked.addEventListener('input',()=>render()());
+  outer.append(legend,list,input,help);return outer;
+ }
  function fieldNode(name,key,field,value){
+  if(field.optionsFrom)return countryExclusions(name,key,field,value);
   const numeric=['int','decimal'].includes(field.type),id=name+'__'+key;
   const outer=document.createElement('div');outer.className='settings-field';
   const text=document.createElement('label');text.textContent=field.label;text.setAttribute('for',id);

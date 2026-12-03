@@ -17,6 +17,12 @@ const ctx={window:{},adminCsrf:"",adminAuthenticated:false,showAdminState:active
  if(action==='settings_save'){if(fail)throw Error('Configuration changed. Reload Settings before saving.');assert.equal(payload.revision,revision);Object.assign(groups[payload.group].values,payload.values);revision='b'.repeat(64);if(payload.group==='firewall')pending={pending_id:'c'.repeat(48),confirm_before:Math.floor(Date.now()/1000)+120};return {status:'success',pending_id:pending?.pending_id};}
  if(action==='confirm_policy'||action==='rollback_policy'){assert.equal(payload.pending_id,pending.pending_id);pending=null;return {status:'success'};}throw Error(action);
 }};
+Object.assign(groups.firewall.fields,{
+ BANNED_COUNTRIES:{label:'Blocked countries',type:'countries'},
+ GEOIP_V4_EXCLUDE_COUNTRIES:{label:'IPv4 only',type:'countries',optionsFrom:'BANNED_COUNTRIES'},
+ GEOIP_V6_EXCLUDE_COUNTRIES:{label:'IPv6 only',type:'countries',optionsFrom:'BANNED_COUNTRIES'}
+});
+Object.assign(groups.firewall.values,{BANNED_COUNTRIES:'cn kp ru',GEOIP_V4_EXCLUDE_COUNTRIES:'',GEOIP_V6_EXCLUDE_COUNTRIES:'kp'});
 groups.security.fields.digest_hour={label:'Daily summary time',type:'int',min:0,max:23,default:7,choices:Array.from({length:24},(_,i)=>({value:i,label:String(i).padStart(2,'0')+':00'}))};groups.security.values.digest_hour=7;
 groups.ping.fields.MAX_DISPLAY_POINTS.presets=[{value:1000},{value:2000},{value:5000}];groups.ping.fields.MAX_DISPLAY_POINTS.unit='points';
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../assets/keentool-format.js','utf8'),ctx);vm.runInContext(source,ctx);
@@ -34,7 +40,13 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
  const beforeInvalid=calls.length;ids.ping__MAX_DISPLAY_POINTS.value='2,5';form=ids.settings_forms.children.find(f=>f.dataset.group==='ping');await form.listeners.submit({preventDefault(){},currentTarget:form});assert.equal(calls.length,beforeInvalid);assert(ids.settings_notice.textContent.includes('whole number'));
  ids.ping__MAX_DISPLAY_POINTS.value='12.34';await form.listeners.submit({preventDefault(){},currentTarget:form});assert.equal(calls.length,beforeInvalid);assert(ids.settings_notice.textContent.includes('comma'));
  fail=true;ids.ping__MAX_DISPLAY_POINTS.value='5000';form=ids.settings_forms.children.find(f=>f.dataset.group==='ping');await form.listeners.submit({preventDefault(){},currentTarget:form});assert(ids.settings_notice.textContent.includes('Configuration changed'));assert.equal(groups.ping.values.MAX_DISPLAY_POINTS,4000);fail=false;
- ids.firewall__ENABLE_FIREWALL.checked=false;form=ids.settings_forms.children.find(f=>f.dataset.group==='firewall');await form.listeners.submit({preventDefault(){},currentTarget:form});assert(!ids.settings_guard.hidden);assert(ids.settings_forms.querySelectorAll('[data-settings-save]').every(button=>button.disabled));
+ const v4=ids.firewall__GEOIP_V4_EXCLUDE_COUNTRIES__options,v6=ids.firewall__GEOIP_V6_EXCLUDE_COUNTRIES__options;
+ const checkbox=(list,code)=>list.children.map(label=>label.children[0]).find(box=>box?.value===code);
+ assert(checkbox(v6,'kp').checked);assert(!checkbox(v4,'kp').checked);
+ const ru=checkbox(v4,'ru');ru.checked=true;ru.listeners.change();
+ ids.firewall__BANNED_COUNTRIES.value='cn kp ru ir';ids.firewall__BANNED_COUNTRIES.listeners.input();
+ assert(checkbox(v4,'ru').checked);assert(checkbox(v6,'ir'));assert(checkbox(v6,'kp').checked);
+ ids.firewall__ENABLE_FIREWALL.checked=false;form=ids.settings_forms.children.find(f=>f.dataset.group==='firewall');await form.listeners.submit({preventDefault(){},currentTarget:form});assert.equal(groups.firewall.values.GEOIP_V4_EXCLUDE_COUNTRIES,'ru');assert.equal(groups.firewall.values.GEOIP_V6_EXCLUDE_COUNTRIES,'kp');assert(!ids.settings_guard.hidden);assert(ids.settings_forms.querySelectorAll('[data-settings-save]').every(button=>button.disabled));
  await ids.settings_confirm.listeners.click();assert(ids.settings_guard.hidden);assert(calls.some(c=>c.action==='confirm_policy'));
 
  const priorRequests=calls.filter(c=>c.action==='settings_get').length;
