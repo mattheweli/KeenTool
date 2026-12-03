@@ -1,6 +1,6 @@
 # Stable changelog — 2026-10-28
 
-## Unreleased
+## Coordinated package 2.0.33 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
 
 - Skip live firewall verification and migration prompts during package updates when the installed hook matches the package. Changes to an enabled hook still use guarded application and rollback.
 
