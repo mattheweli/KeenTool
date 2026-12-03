@@ -1,11 +1,10 @@
-# KeenTool coordinated package 2.0.32
+# KeenTool coordinated package 2.0.33
 
-## Coordinated package 2.0.32 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
+## Coordinated package 2.0.33 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
 
-- Configure independent IPv4 and IPv6 GeoIP country exclusions from administrator Settings or Firewall Manager.
-- Pick exclusions from the blocked countries. Existing IPv6 exclusions are preserved, and only the selected family skips the country feed on the next list update.
-- Report effective exceptions in Security & Health. Keep the currently installed GeoIP lists if a configuration would empty an enabled family.
+- Skip live firewall checks and migration confirmation when the installed hook is identical to the package.
+- Keep guarded application and rollback for changes to an enabled firewall hook.
 
-Update through KeenTool menu **u**. The manager, installer, firewall hook, and databases are unchanged. Existing IPv6 exceptions stay configured.
+Update from KeenTool menu **u**. The firewall manager, GeoIP settings, and firewall rules are unchanged by this package.
 
 This prepared release is a draft; no router reboot or public deployment is claimed.
