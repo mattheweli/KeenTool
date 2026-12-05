@@ -159,6 +159,34 @@ with tempfile.TemporaryDirectory() as td:
   assert (root/'opt/bin/keentool').read_text()=='# previous manager\n'
   if flag=='KT_TEST_TLS_PREFLIGHT_FAIL':assert not (root/'events').exists() and not (root/'opt/var/lib/keentool-release/transactions').exists()
   else:assert list((root/'opt/var/lib/keentool-release/transactions').iterdir())==[] and 'HTTPS handshake check failed' in r.stderr
+ # Clock-jump migration uses the existing HTTPS address and retains the original configuration.
+ for outcome in ('ok','no-start','existing','preflight','probe'):
+  clock,e=tls_fixture('clock-'+outcome);main=clock/'opt/etc/lighttpd/lighttpd.conf'
+  main.write_text(main.read_text()+'ssl.engine = "enable" # 1\nserver.feature-flags = ( "server.h2proto" => "enable" )\n')
+  if outcome=='existing':
+   main.write_text(main.read_text()+'server.feature-flags += ( "server.clock-jump-restart" => 3600 )\n')
+  main.chmod(0o640);before=main.read_bytes()
+  light=clock/'opt/bin/lighttpd'
+  light.write_text(light.read_text().replace('p=Path(sys.argv', 'if "-v" in sys.argv:print("lighttpd/1.4.85 (ssl)");sys.exit(0)\np=Path(sys.argv')+'if "-tt" in sys.argv and p.name.startswith(".kt-clock-") and os.environ.get("KT_TEST_CLOCK_PREFLIGHT_FAIL"):sys.exit(1)\n')
+  curl=clock/'opt/bin/curl';curl.write_text(curl.read_text()+'printf "%s" "${KT_TEST_HTTP_CODE:-200}"\n')
+  args=('--apply','--no-start') if outcome=='no-start' else ('--apply',)
+  if outcome=='preflight':e['KT_TEST_CLOCK_PREFLIGHT_FAIL']='1'
+  if outcome=='probe':e['KT_TEST_HTTP_CODE']='503'
+  r=call(e,*args)
+  assert (r.returncode==0)==(outcome not in ('preflight','probe')),r.stdout+r.stderr
+  assert main.stat().st_mode&0o777==0o640
+  events=clock/'events'
+  web_started=events.exists() and 'S80lighttpd start' in events.read_text()
+  assert web_started==(outcome in ('ok','probe'))
+  if outcome=='ok':
+   assert main.read_bytes().startswith(before) and main.read_text().count('"server.clock-jump-restart" => 0')==1
+   assert 'local HTTPS verified' in r.stdout and 'https://127.0.0.1:81/' in (clock/'tls-probes').read_text()
+   updated=main.read_bytes();events.unlink()
+   r=call(e,'--apply');assert r.returncode==0 and main.read_bytes()==updated and 'S80lighttpd start' not in events.read_text(),r.stdout+r.stderr
+  else:
+   assert main.read_bytes()==before
+   if outcome in ('probe','preflight'):assert (clock/'opt/bin/keentool').read_text()=='# previous manager\n'
+ print('PASS: clock-jump migration preserves HTTPS settings, mode and explicit override, skips no-start, and restores old files on validation or HTTPS failure.')
  custom,env=tls_fixture('tls-custom');main=custom/'opt/etc/lighttpd/lighttpd.conf';main.write_text(main.read_text()+'$SERVER["socket"] == ":8443" { }\n');before=main.read_bytes()
  r=call(env,'--apply','--enable-https');assert r.returncode!=0 and 'manual review' in r.stdout+r.stderr and main.read_bytes()==before and not (custom/'events').exists(),r.stdout+r.stderr
  declined,env=tls_fixture('tls-declined');main=declined/'opt/etc/lighttpd/lighttpd.conf';before=main.read_bytes()

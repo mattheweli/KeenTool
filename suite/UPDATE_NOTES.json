@@ -1,6 +1,6 @@
 {
   "changes": [
-    "Skip live firewall checks and migration confirmation when the installed hook is identical to the package.",
-    "Keep guarded application and rollback for changes to an enabled firewall hook."
+    "Prevent lighttpd from stopping after a large boot-time clock correction on an existing dedicated HTTPS dashboard (lighttpd 1.4.85 or later).",
+    "Preserve existing flags and settings; validate before restart and restore the previous configuration if the local HTTPS check fails."
   ]
 }

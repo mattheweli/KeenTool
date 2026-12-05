@@ -1,5 +1,5 @@
 <?php
-// KeenTool release file transaction 1.0.8. CLI only; no database or firewall rewrites.
+// KeenTool release file transaction 1.0.9. CLI only; no database or firewall rewrites.
 if (PHP_SAPI !== 'cli') exit(1);
 umask(0077);
 
@@ -39,6 +39,39 @@ function httpsState(){
  if(@inet_pton($address)===false)return ['state'=>'manual','detail'=>'A nonnumeric bind address requires manual review.'];
  $host=str_contains($address,':')?'['.$address.']':$address;
  return ['state'=>'plain','port'=>$port,'probe'=>'https://'.$host.':'.$port.'/','openssl'=>preg_match('/"mod_openssl"/',$clean)===1,'detail'=>'HTTP-only listener on port '.$port.'; administrator login requires HTTPS.'];
+}
+// Update only a known local dashboard listener; preserve explicit administrator flags.
+function lighttpdClockPlan($main,$scripts){
+ if(count($scripts)!==1||!is_file($main)||is_link($main)||getenv('KT_INSTALL_NO_START')==='1')return null;
+ regular($main);
+ try{[$rc,$version,$err]=@commandRun(['lighttpd','-v']);}catch(Throwable $e){return null;}
+ if($rc!==0||!preg_match('~lighttpd/([0-9]+\.[0-9]+\.[0-9]+)~',$version,$v)||version_compare($v[1],'1.4.85','<'))return null;
+ try{[$rc,$full,$err]=@commandRun(['lighttpd','-p','-f',$main]);}catch(Throwable $e){return null;}
+ if($rc!==0||str_contains($full,'"server.clock-jump-restart"')||preg_match('/\$SERVER\s*\[\s*"socket"\s*\]/i',$full))return null;
+ // Expanded lighttpd output can append an index comment to each setting.
+ $suffix='[ \t]*(?:#[^\r\n]*)?$';
+ preg_match_all('/^\h*ssl\.engine\h*=\h*"enable"'.$suffix.'/m',$full,$tls);
+ preg_match_all('/^\h*server\.port\h*=\h*([0-9]+)'.$suffix.'/m',$full,$ports);
+ preg_match_all('/^\h*server\.document-root\h*=\h*"([^"\r\n]+)"'.$suffix.'/m',$full,$roots);
+ preg_match_all('/^\h*server\.bind\h*=\h*"([^"\r\n]+)"'.$suffix.'/m',$full,$binds);
+ if(count($tls[0])!==1||count($ports[1])!==1||count($roots[1])!==1||count($binds[1])>1||
+    !in_array(rtrim($roots[1][0],'/'),['/opt/var/www',rootpath('/opt/var/www')],true))return null;
+ $port=(int)$ports[1][0];$bind=$binds[1][0]??'0.0.0.0';
+ $host=$bind==='0.0.0.0'?'127.0.0.1':($bind==='::'?'::1':$bind);
+ if($port<1||$port>65535||@inet_pton($host)===false)return null;
+ $original=checked(file_get_contents($main),'Cannot read lighttpd configuration');
+ $st=checked(stat($main),'Cannot read lighttpd configuration permissions');
+ return ['probe'=>'https://'.(str_contains($host,':')?'['.$host.']':$host).':'.$port.'/',
+  'path'=>$main,'item'=>['content'=>$original."\n# KeenTool: keep serving when the boot clock is corrected.\n".'server.feature-flags += ( "server.clock-jump-restart" => 0 )'."\n",
+  'mode'=>$st['mode']&0777,'uid'=>$st['uid'],'gid'=>$st['gid']]];
+}
+function preflightLighttpdClock($clock){
+ $tmp=checked(tempnam(dirname($clock['path']),'.kt-clock-'),'Cannot stage lighttpd configuration');
+ try{
+  $content=$clock['item']['content'];checked(file_put_contents($tmp,$content)===strlen($content),'Cannot stage lighttpd clock setting');
+  [$rc,$out,$err]=commandRun(['lighttpd','-tt','-f',$tmp]);
+  checked($rc===0,'Lighttpd clock setting validation failed; live configuration left unchanged: '.$err);
+ }finally{unlink($tmp);}
 }
 function preflightHttps($p){
  $dir=rtrim(sys_get_temp_dir(),'/').'/.kt-tls-'.bin2hex(random_bytes(8));checked(mkdir($dir,0700),'Cannot create private TLS staging directory');$dirs=[];
@@ -113,8 +146,10 @@ function plan($base,$mode,$iface,$web,$logging){
  if($web)regular($cert);
  if($web&&!file_exists($cert)){$items[$cert]=['certificate'=>true,'mode'=>0600];}
  $record=rootpath('/opt/etc/keentool/installed-release.json');regular($record);$items[$record]=['content'=>file_get_contents($base.'/RELEASE.json'),'mode'=>0600];
- $init=[];foreach(['lighttpd','ulogd','vnstat'] as $service){$scripts=array_values(array_filter(glob(rootpath('/opt/etc/init.d/S*'.$service.'*')),fn($p)=>is_file($p)&&is_executable($p)&&!is_link($p)));if(($service==='lighttpd'&&$web)||($service==='ulogd'&&$captureChange)||($service==='vnstat'&&$mode==='fresh'))checked(count($scripts)===1,'Exactly one '.$service.' init script required');$init[$service]=$scripts[0]??null;}
- return ['mode'=>$mode,'base'=>$base,'items'=>$items,'web'=>$web,'tls'=>$tls,'capture_change'=>$captureChange,'init'=>$init,'root'=>rtrim(getenv('KT_INSTALL_ROOT')?:'','/')];
+ $init=[];$lighttpdScripts=[];foreach(['lighttpd','ulogd','vnstat'] as $service){$scripts=array_values(array_filter(glob(rootpath('/opt/etc/init.d/S*'.$service.'*')),fn($p)=>is_file($p)&&is_executable($p)&&!is_link($p)));if(($service==='lighttpd'&&$web)||($service==='ulogd'&&$captureChange)||($service==='vnstat'&&$mode==='fresh'))checked(count($scripts)===1,'Exactly one '.$service.' init script required');$init[$service]=$scripts[0]??null;if($service==='lighttpd')$lighttpdScripts=$scripts;}
+ $clock=$web===0?lighttpdClockPlan(rootpath('/opt/etc/lighttpd/lighttpd.conf'),$lighttpdScripts):null;
+ if($clock)$items[$clock['path']]=$clock['item'];
+ return ['mode'=>$mode,'base'=>$base,'items'=>$items,'web'=>$web,'tls'=>$tls,'clock'=>$clock,'capture_change'=>$captureChange,'init'=>$init,'root'=>rtrim(getenv('KT_INSTALL_ROOT')?:'','/')];
 }
 
 function showPlan($p){
@@ -130,6 +165,7 @@ function showPlan($p){
  foreach(['Install','Update','Permissions'] as $kind){if(!$groups[$kind])continue;ktCliSection($kind.' ('.count($groups[$kind]).')');foreach($groups[$kind] as $path)ktCliText($path,'  - ');}
  if($groups['Matching'])ktCliText('Already matching: '.count($groups['Matching']).' targets (included in the coordinated transaction).');
  ktCliSection('Configuration');ktCliText('HTTPS: '.($p['web']===2?'enable TLS on existing port '.$p['tls']['port']:($p['web']?'configure listener on 8080':'preserve existing listener')));
+ if($p['clock'])ktCliText('Lighttpd: preserve configuration and prevent restart on a boot-time clock jump; verify the existing HTTPS listener after restarting lighttpd.');
  if(getenv('KT_INSTALL_DEFER_FIREWALL')==='1')ktCliText('Firewall rules migration deferred: retain the previous hook until guarded apply is confirmed.');
  $analyticsFile=rootpath('/opt/etc/keentool/analytics.json');$analytics=is_file($analyticsFile)&&!is_link($analyticsFile)?@json_decode((string)file_get_contents($analyticsFile),true):[];
  $enabled=getenv('KT_INSTALL_NO_ANALYTICS')!=='1'&&($analytics['enabled']??true)!==false;
@@ -154,6 +190,7 @@ function putAtomic($path,$item,&$dirs){
    [$rc,$out,$err]=commandRun(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-days','825','-subj','/CN=KeenTool','-keyout',$tmp.'.key','-out',$tmp.'.crt']);checked($rc===0,'TLS generation failed: '.$err);
    checked(file_put_contents($tmp,file_get_contents($tmp.'.key').file_get_contents($tmp.'.crt'))!==false,'Cannot write certificate');
   }elseif(isset($item['source']))checked(copy($item['source'],$tmp),'Cannot copy source');else checked(file_put_contents($tmp,$item['content'])===strlen($item['content']),'Cannot stage content');
+  if(isset($item['uid'],$item['gid']))checked(chown($tmp,$item['uid'])&&chgrp($tmp,$item['gid']),'Cannot preserve ownership');
   checked(chmod($tmp,$item['mode']),'Cannot set permissions');checked(rename($tmp,$path),'Cannot install '.$path);
  }finally{foreach([$tmp,$tmp.'.key',$tmp.'.crt'] as $p)if(is_file($p))unlink($p);}
 }
@@ -208,7 +245,7 @@ try{
  $base=realpath($argv[2]??'');checked($base!==false,'Invalid package path');$p=plan($base,$argv[3]??'auto',$argv[4]??'',(int)($argv[5]??'0'),($argv[6]??'0')==='1');
  if($action==='plan'){showPlan($p);exit;}
  if($action==='https-preflight'){checked($p['web']===2,'HTTPS migration plan required');preflightHttps($p);exit;}
- checked($action==='prepare','Unsupported transaction action');$policy=$argv[7]??'keep';checked(in_array($policy,['keep','discard'],true),'Invalid backup retention policy');
+ checked($action==='prepare','Unsupported transaction action');if($p['clock'])preflightLighttpdClock($p['clock']);$policy=$argv[7]??'keep';checked(in_array($policy,['keep','discard'],true),'Invalid backup retention policy');
  $p['retain_backup']=$policy==='keep';$parent=$p['retain_backup']?'/opt/var/backups/keentool-release/':'/opt/var/lib/keentool-release/transactions/';
  $backup=rootpath($parent).date('Ymd_His').'-'.getmypid().'-'.bin2hex(random_bytes(3));checked(mkdir($backup.'/files',0700,true),'Cannot create recovery copies');$p['before']=[];$p['created_dirs']=[];
  foreach($p['items'] as $path=>$item){
