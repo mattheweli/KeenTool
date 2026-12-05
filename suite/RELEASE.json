@@ -1,8 +1,8 @@
 {
   "suite": "KeenTool",
-  "version": "2.0.33",
-  "installer": "1.0.10",
-  "date": "2026-12-03",
+  "version": "2.0.34",
+  "installer": "1.0.11",
+  "date": "2026-12-05",
   "channel": "stable",
   "components": {
     "KeenTool": "2.0.17",

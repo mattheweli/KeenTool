@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KeenTool stable installer 1.0.10 — 2026-11-14.
+# KeenTool stable installer 1.0.11 — 2026-12-05.
 set -Eeuo pipefail
 export PATH="${KT_INSTALL_ROOT:-}/opt/bin:${KT_INSTALL_ROOT:-}/opt/sbin:${KT_INSTALL_ROOT:-}/opt/usr/bin:${KT_INSTALL_ROOT:-}/opt/usr/sbin:/opt/bin:/opt/sbin:/opt/usr/bin:/opt/usr/sbin:/usr/bin:/usr/sbin:/bin:/sbin"
 base=$(cd "$(dirname "$0")" && pwd)
@@ -68,6 +68,8 @@ if [ "$web" != 1 ];then
  lighttpd -tt -f "${KT_INSTALL_ROOT:-}/opt/etc/lighttpd/lighttpd.conf"
 fi
 engine="$base/support/release_install.php"
+export KT_INSTALL_NO_START=0
+[ "$start" = true ] || export KT_INSTALL_NO_START=1
 https_changed=false
 if [ "$web" != 1 ];then
  tls_state=$("$php_cli" "$engine" https-state)
@@ -176,8 +178,10 @@ for name in keentool_security_service wan_syslog_service;do
  fi
 done
 ulog_init=$(field init.ulogd);web_init=$(field init.lighttpd)
+clock_probe=$(field clock.probe);web_apply=false
+if [ "$web" != 0 ] || [ -n "$clock_probe" ];then web_apply=true;fi
 if [ "$(field capture_change)" = 1 ] && [ -f "$backup/ulogd-was-running" ];then touch "$backup/ulogd-stopped";service_run "$ulog_init" stop;fi
-if [ "$web" != 0 ] && [ -f "$backup/lighttpd-was-running" ];then touch "$backup/lighttpd-stopped";service_run "$web_init" stop;fi
+if [ "$web_apply" = true ] && [ -f "$backup/lighttpd-was-running" ];then touch "$backup/lighttpd-stopped";service_run "$web_init" stop;fi
 if [ "$apply_firewall" = true ];then
  cp "$base/support/firewall_upgrade" "$backup/firewall_upgrade"
  fw_token=$("$php_cli" -r 'echo bin2hex(random_bytes(24));')
@@ -191,17 +195,28 @@ analytics_event=update;[ "$(field mode)" != fresh ] || analytics_event=install
 mkdir -p "$runroot/var/log/lighttpd" "$runroot/var/run" "$runroot/var/www/ping" "$runroot/var/www/vnstat"
 [ -d "$runroot/var/log/keentool-firewall" ] || mkdir -m 700 "$runroot/var/log/keentool-firewall"
 if [ "$(field capture_change)" = 1 ] && [ -f /tmp/fw_syn_ring.pcap ] && [ ! -e "$runroot/var/log/keentool-firewall/fw_syn_ring.pcap" ];then cp -p /tmp/fw_syn_ring.pcap "$runroot/var/log/keentool-firewall/fw_syn_ring.pcap";chmod 600 "$runroot/var/log/keentool-firewall/fw_syn_ring.pcap";fi
-if [ "$web" != 0 ];then lighttpd -tt -f "$runroot/etc/lighttpd/lighttpd.conf";fi
+if [ "$web_apply" = true ];then lighttpd -tt -f "$runroot/etc/lighttpd/lighttpd.conf";fi
 if [ "$start" = true ];then
  if [ "$(field mode)" = fresh ];then
   vnstat --json -i "$iface" >/dev/null 2>&1 || vnstat --add -i "$iface"
   vnstat_init=$(field init.vnstat);touch "$backup/vnstat-started";service_run "$vnstat_init" start
  fi
  if [ "$(field capture_change)" = 1 ];then touch "$backup/ulogd-started";service_run "$ulog_init" start;fi
- if [ "$web" != 0 ];then touch "$backup/lighttpd-started";service_run "$web_init" start;fi
+ if [ "$web_apply" = true ];then touch "$backup/lighttpd-started";service_run "$web_init" start;fi
  service_run "$runroot/bin/wan_syslog_service" start
  service_run "$runroot/bin/keentool_security_service" start
  service_run "$runroot/etc/init.d/S96keentool-security" ensure-cron
+fi
+if [ -n "$clock_probe" ];then
+ clock_ok=false
+ for clock_attempt in 1 2 3;do
+  if code=$(curl -q --noproxy '*' --http1.1 -k -sS -I --connect-timeout 2 --max-time 5 -o /dev/null -w '%{http_code}' "$clock_probe" 2>"$backup/lighttpd-clock-probe.log");then
+   case "$code" in 2[0-9][0-9]|3[0-9][0-9]|401|403)clock_ok=true;break;;esac
+  fi
+  [ "$clock_attempt" = 3 ] || sleep 1
+ done
+ if [ "$clock_ok" != true ];then echo 'Lighttpd did not pass the local HTTPS check after the clock fix; restoring the previous configuration.' >&2;rollback_error 1;fi
+ echo 'Lighttpd clock-jump workaround applied; local HTTPS verified.'
 fi
 if [ "$web" = 2 ];then
  tls_probe=$(field tls.probe);tls_ok=false

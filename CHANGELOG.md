@@ -1,5 +1,10 @@
 # Stable changelog — 2026-10-28
 
+## Coordinated package 2.0.34 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-05
+
+- Prevent lighttpd from stopping after a large boot-time clock correction on an existing dedicated HTTPS dashboard (lighttpd 1.4.85 or later).
+- Preserve existing flags and settings; validate before restart and restore the previous configuration if the local HTTPS check fails.
+
 ## Coordinated package 2.0.33 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-03
 
 - Skip live firewall verification and migration prompts during package updates when the installed hook matches the package. Changes to an enabled hook still use guarded application and rollback.
