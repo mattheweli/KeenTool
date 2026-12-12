@@ -1,5 +1,10 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased — Firewall history menu
+
+- Group the three primary profiles first, followed by status, maintenance, size warnings and advanced presets.
+- Display retention periods, database size, router-local maintenance time and backup availability in the menu. Keep the default CLI JSON and add an optional readable status report.
+
 ## Coordinated package 2.0.35 / KeenTool 2.0.17 / Firewall 4.0.18 — 2026-12-12
 
 - Add Dashboard Optimized, Balanced and Full History in the history menu and web Settings. Existing configurations remain unchanged during upgrades.

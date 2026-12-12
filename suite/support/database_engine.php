@@ -1,5 +1,5 @@
 <?php
-// KEENTOOL DATABASE MAINTENANCE v1.0.4 — private, backup-first CLI only.
+// KEENTOOL DATABASE MAINTENANCE v1.0.5 — private, backup-first CLI only.
 if(PHP_SAPI!=='cli'){http_response_code(403);exit(1);}umask(0077);
 define('KT_HISTORY_LIBRARY',true);require __DIR__.'/history_engine.php';
 try{
@@ -40,5 +40,6 @@ try{
   }
  }
  $result['before_bytes']=$before;$result['after_bytes']=(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true);
- echo json_encode($result,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
+ if(getenv('KT_HISTORY_DISPLAY')==='human'&&isset($result['history']))hdisplay($db,$result);
+ else echo json_encode($result,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
 }catch(Throwable $e){fwrite(STDERR,'Database maintenance: '.$e->getMessage()."\n");exit(1);}
