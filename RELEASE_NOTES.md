@@ -1,10 +1,14 @@
-# KeenTool coordinated package 2.0.34
+# KeenTool coordinated package 2.0.35
 
-## Coordinated package 2.0.34 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-05
+## Coordinated package 2.0.35 / KeenTool 2.0.17 / Firewall 4.0.18 — 2026-12-12
 
-- Prevent lighttpd from stopping after a large boot-time clock correction on an existing dedicated HTTPS dashboard (lighttpd 1.4.85 or later).
-- Preserve existing flags and settings; validate before restart and restore the previous configuration if the local HTTPS check fails.
+- Add Dashboard Optimized, Balanced and Full History in the history menu and web Settings. Existing configurations remain unchanged during upgrades.
+- Reduce duplicate indexes, verify metadata during conversion and retain the IP and timestamp access paths.
+- Archive complete months older than one year and expire unlinked metadata after seven days only in Dashboard Optimized. Preserve all-time IP/list totals, global counters, reported addresses and subnet metadata.
+- Show a dated per-category storage breakdown in Security & Health when SQLite dbstat is available.
 
-Update from KeenTool menu **u**. The update briefly restarts lighttpd only when applying the setting. No router reboot is required. Existing explicit clock-restart settings, unsupported listeners and no-start installations are left alone.
+Update via KeenTool → u. Existing installations retain their current policy. Choose Firewall Suite → History aggregation settings → 7 for immediate migration, or Settings → Firewall history → Dashboard Optimized for scheduled maintenance. New installations default to Dashboard Optimized.
 
-This prepared release is a draft; no router reboot or public deployment is claimed.
+The migration creates a verified database backup. Keep it before downgrading: older versions cannot read the optimized schema. Reduced time precision and expired metadata cannot be restored by changing profiles. Rolling windows crossing buckets are approximate. All-time hit totals are retained.
+
+A private test copy shrank from 66.1 MB to 38.1 MB with matching results for all 32 dashboard queries. Savings depend on the data. Validation used isolated fixtures, not a physical router.

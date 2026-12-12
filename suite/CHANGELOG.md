@@ -1,6 +1,6 @@
 # Stable changelog — 2026-10-28
 
-## Unreleased — Firewall database profiles
+## Coordinated package 2.0.35 / KeenTool 2.0.17 / Firewall 4.0.18 — 2026-12-12
 
 - Add Dashboard Optimized, Balanced and Full History in the history menu and web Settings. Existing configurations remain unchanged during upgrades.
 - Reduce duplicate indexes, verify metadata during conversion and retain the IP and timestamp access paths.
