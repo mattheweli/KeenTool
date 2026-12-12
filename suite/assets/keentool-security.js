@@ -1,4 +1,4 @@
-/* KeenTool Security UI v1.0.3 — 2026-11-01. Public diagnostics, authenticated writes. */
+/* KeenTool Security UI v1.0.4 — 2026-12-12. Public diagnostics, authenticated writes. */
 (() => {
  'use strict';
  let snapshot=null,pending=null,loading=false,lastGuardPoll=0,guardPolling=false;
@@ -53,6 +53,14 @@
    healthResult('security_backup',stamp(s.latest_verified_smb_backup?.time||s.latest_verified_source_backup||s.latest_source_backup),(s.latest_verified_smb_backup?.time||s.latest_verified_source_backup)?'ok':'unknown');
    byId('security_backup_note').textContent=s.latest_verified_smb_backup?'Read-back verified at upload: '+s.latest_verified_smb_backup.folder+'. Remote presence is not rechecked by this snapshot.':s.backup_note||'';
    renderDatabaseSizes(s.databases);
+   const detail=byId('storage_detail'),storage=s.firewall_storage;
+   if(detail){
+    detail.hidden=!Array.isArray(storage?.parts)||!storage.parts.length;
+    if(!detail.hidden){
+     byId('storage_caption').textContent='Firewall storage at last maintenance · '+stamp(storage.time);
+     table('storage_parts',storage.parts.map(part=>[part.category,storageSize(part.bytes,true)]));
+    }
+   }
    table('security_services',Object.entries(s.services||{}).map(([name,up])=>[name,up?'Running':'Not detected']));
    table('security_lists',Object.entries(s.lists||{}).map(([name,row])=>[name,row.installed==null?'Count unavailable':number(row.installed),row.result==='rejected'?'Not applied':window.KTFormat.number(row.delta_percent,0,1)+'%',(row.result==='installed'&&row.baseline?'New baseline':row.result)+(row.warning?' · warning':''),[row.detail,row.source_warning].filter(Boolean).join(' ')||(row.result==='rejected'?'Failure reason was not recorded by the previous updater.':'No additional details recorded.'),stamp(row.time)]));
    table('security_manual',Object.entries(s.manual_bans||{}).map(([ip,row])=>[ip,row.expires?stamp(row.expires):'Permanent',stamp(row.created)]));

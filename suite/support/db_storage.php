@@ -1,5 +1,5 @@
 <?php
-// KEENTOOL SQLITE STORAGE v1.0.1. Loaded only by private CLI engines.
+// KEENTOOL SQLITE STORAGE v1.0.2. Loaded only by private CLI engines.
 function ds_schema($packed=false){$schema=[
  'kt_ips'=>"CREATE TABLE kt_ips(id INTEGER PRIMARY KEY,ip TEXT NOT NULL UNIQUE)",
  'kt_ip_hits'=>"CREATE TABLE kt_ip_hits(timestamp INTEGER NOT NULL,ip_id INTEGER NOT NULL,count INTEGER NOT NULL CHECK(count>=0),list_type TEXT,resolution INTEGER NOT NULL DEFAULT 0)",
@@ -25,7 +25,12 @@ function ds_packed($db){
 function ds_compact($db){
  $type=hsql($db,"SELECT type FROM sqlite_master WHERE name='ip_drops';",true);if($type==='table')return false;
  if($type!=='view')throw new RuntimeException('Unsupported IP history object');
- $schema=ds_schema(ds_packed($db));foreach($schema as $name=>$sql){$actual=hsql($db,'SELECT sql FROM sqlite_master WHERE name='.hq($name).';',true);if($actual!==$sql)throw new RuntimeException('Unexpected compact storage schema: '.$name);}
+ $schema=ds_schema(ds_packed($db));
+ if(ds_lean($db)){
+  if(!ds_packed($db)||hsql($db,"SELECT count(*) FROM sqlite_master WHERE name IN ('idx_port','kt_hits_list_ts');",true)!=='0')throw new RuntimeException('Unexpected optimized indexes');
+  unset($schema['kt_hits_list_ts']);
+ }
+ foreach($schema as $name=>$sql){$actual=hsql($db,'SELECT sql FROM sqlite_master WHERE name='.hq($name).';',true);if($actual!==$sql)throw new RuntimeException('Unexpected compact storage schema: '.$name);}
  if(hsql($db,"SELECT count(*) FROM sqlite_master WHERE type='trigger' AND tbl_name IN('kt_ips','kt_ip_hits','ip_drops') AND name NOT IN('kt_ip_drops_insert','kt_ip_drops_delete');",true)!=='0')throw new RuntimeException('Custom compact storage triggers require manual review');
  if(hsql($db,'SELECT count(*) FROM kt_ip_hits h LEFT JOIN kt_ips i ON i.id=h.ip_id WHERE i.id IS NULL;',true)!=='0')throw new RuntimeException('Compact history has an invalid IP reference');return true;
 }
@@ -39,7 +44,7 @@ function ds_backup($db,$label){
  $dir=$base.'/'.$label.'-'.gmdate('Ymd_His').'-'.bin2hex(random_bytes(6));if(!mkdir($dir,0700,true))throw new RuntimeException('Cannot create backup directory');
  $backup=$dir.'/'.basename($db);hsql($db,'.backup "'.$backup.'"'."\n");if(!chmod($backup,0600)||hsql($backup,'PRAGMA integrity_check;',true)!=='ok')throw new RuntimeException('Backup verification failed; no changes made');fwrite(STDERR,'Verified database backup: '.$backup."\n");return $backup;
 }
-function ds_normalize($db){
+function ds_normalize($db,$backup=null){
  if(ds_compact($db))return ['storage'=>'compact','changed'=>false];
  $cols=explode('|',hsql($db,"SELECT group_concat(name,'|') FROM pragma_table_info('ip_drops');",true));
  if($cols!==['timestamp','ip','count','list_type']&&$cols!==['timestamp','ip','count','list_type','resolution'])throw new RuntimeException('Custom IP schema requires manual review');
@@ -48,7 +53,7 @@ function ds_normalize($db){
  $indexes=json_decode(hsql($db,".mode json\nSELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='ip_drops';",true)?:'[]',true,512,JSON_THROW_ON_ERROR);
  foreach($indexes as $index){$name=$index['name'];if(!isset($allowed[$name])||hsql($db,"SELECT group_concat(name,',') FROM pragma_index_info(".hq($name).');',true)!==$allowed[$name]||stripos($index['sql'],'UNIQUE')!==false||stripos($index['sql'],' WHERE ')!==false)throw new RuntimeException('Custom IP index requires manual review: '.$name);}
  if(hsql($db,"SELECT count(*) FROM ip_drops WHERE typeof(timestamp)<>'integer' OR typeof(ip)<>'text' OR typeof(count)<>'integer' OR count<0;",true)!=='0')throw new RuntimeException('Invalid IP history; no migration performed');
- $backup=ds_backup($db,'compact');$schema=ds_schema();$resolution=count($cols)===5?'resolution':'0';
+ $backup??=ds_backup($db,'compact');$schema=ds_schema();$resolution=count($cols)===5?'resolution':'0';
  $sql="PRAGMA temp_store=FILE; PRAGMA cache_size=-4000; BEGIN IMMEDIATE; CREATE TEMP TABLE kt_storage_guard(ok INTEGER CHECK(ok=1));\n";
  foreach(['kt_ips','kt_ip_hits'] as $name)$sql.=$schema[$name].";\n";
  $sql.="INSERT INTO kt_ips(ip) SELECT DISTINCT ip FROM ip_drops ORDER BY ip;
@@ -106,13 +111,18 @@ function ds_ports_schema(){
 function ds_ports_packed($db){
  $type=hsql($db,"SELECT type FROM sqlite_master WHERE name='ip_info';",true);
  if($type!=='view')return false;
- $schema=ds_ports_schema();foreach(['kt_ip_info','idx_port','ip_info','kt_ip_info_insert','kt_ip_info_update','kt_ip_info_delete'] as $name)if(hsql($db,'SELECT sql FROM sqlite_master WHERE name='.hq($name).';',true)!==$schema[$name])throw new RuntimeException('Unexpected packed port storage: '.$name);
+ $schema=ds_ports_schema();
+ if(ds_lean($db)){$schema['kt_ip_info'].=' WITHOUT ROWID';unset($schema['idx_port']);}
+ unset($schema['columns'],$schema['value'],$schema['flag']);
+ foreach($schema as $name=>$sql){
+  if(hsql($db,'SELECT sql FROM sqlite_master WHERE name='.hq($name).';',true)!==$sql)throw new RuntimeException('Unexpected packed port storage: '.$name);
+ }
  if(hsql($db,"SELECT count(*) FROM sqlite_master WHERE type='trigger' AND tbl_name IN('kt_ip_info','ip_info') AND name NOT IN('kt_ip_info_insert','kt_ip_info_update','kt_ip_info_delete');",true)!=='0')throw new RuntimeException('Custom packed metadata trigger requires review');
  return true;
 }
-function ds_pack($db){
+function ds_pack($db,$backup=null){
  // The old layout remains the input to this explicitly requested migration.
- if(!ds_compact($db))ds_normalize($db);
+ if(!ds_compact($db))ds_normalize($db,$backup);
  $hits=ds_packed($db);$ports=ds_ports_packed($db);
  if($hits&&$ports)return ['changed'=>false,'storage'=>'packed'];
  if(!$hits&&hsql($db,"SELECT count(*) FROM kt_ip_hits WHERE list_type IS NULL OR list_type NOT IN ('main','trap','geo');",true)!=='0')throw new RuntimeException('Unrecognized IP hit categories; keep existing schema');
@@ -123,7 +133,7 @@ function ds_pack($db){
   if(array_diff($existing,$expected)||array_diff(array_diff($expected,['reported_date']),$existing))throw new RuntimeException('Custom IP metadata schema requires review');
   if(hsql($db,"SELECT count(*) FROM sqlite_master WHERE tbl_name='ip_info' AND ((type='index' AND name NOT IN ('sqlite_autoindex_ip_info_1','idx_port')) OR type='trigger');",true)!=='0')throw new RuntimeException('Custom IP metadata index/trigger requires review');
  }
- $backup=ds_backup($db,'packed');
+ $backup??=ds_backup($db,'packed');
  $sql="PRAGMA temp_store=FILE; PRAGMA cache_size=-4000; BEGIN IMMEDIATE; CREATE TEMP TABLE kt_pack_guard(ok INTEGER CHECK(ok=1));";
  if(!$hits){
   $schema=ds_schema(true);
@@ -144,4 +154,41 @@ function ds_pack($db){
  hsql($db,$sql."COMMIT;");ds_compact($db);ds_ports_packed($db);
  if(hsql($db,'PRAGMA integrity_check;',true)!=='ok')throw new RuntimeException('Post-migration check failed; retain backup: '.$backup);
  return ['changed'=>true,'storage'=>'packed','backup'=>$backup];
+}
+
+// Keep the timestamp-first primary key and IP lookup index. The metadata
+// primary key replaces a second copy of every address in a rowid index.
+function ds_lean($db){
+ return hsql($db,"SELECT sql FROM sqlite_master WHERE name='kt_ip_info';",true)===ds_ports_schema()['kt_ip_info'].' WITHOUT ROWID';
+}
+function ds_optimize($db,$backup){
+ ds_pack($db,$backup);
+ if(ds_lean($db))return;
+ if(hsql($db,"SELECT count(*) FROM sqlite_master WHERE type='index' AND tbl_name='kt_ip_info' AND sql IS NOT NULL AND name!='idx_port';",true)!=='0')
+  throw new RuntimeException('Custom metadata indexes require manual review');
+ $schema=ds_ports_schema();
+ $sql="PRAGMA temp_store=FILE; BEGIN IMMEDIATE;
+ CREATE TEMP TABLE check_info(ok INTEGER CHECK(ok=1));
+ CREATE TEMP TABLE prior_info AS SELECT * FROM kt_ip_info;
+ DROP VIEW ip_info; DROP TABLE kt_ip_info; DROP INDEX kt_hits_list_ts;
+ ".$schema['kt_ip_info']." WITHOUT ROWID;
+ INSERT INTO kt_ip_info SELECT * FROM prior_info ORDER BY ip;
+ INSERT INTO check_info SELECT NOT EXISTS(SELECT * FROM prior_info EXCEPT SELECT * FROM kt_ip_info)
+ AND NOT EXISTS(SELECT * FROM kt_ip_info EXCEPT SELECT * FROM prior_info);";
+ foreach(['ip_info','kt_ip_info_insert','kt_ip_info_update','kt_ip_info_delete'] as $name)$sql.=$schema[$name].';';
+ hsql($db,$sql.'COMMIT;');
+ ds_compact($db);ds_ports_packed($db);
+}
+function ds_prune_sql($db,$now){
+ // Preserve metadata for every address and subnet base used by the renderer.
+ $sql="CREATE TEMP TABLE keep_info(ip TEXT PRIMARY KEY) WITHOUT ROWID;
+ INSERT OR IGNORE INTO keep_info SELECT CASE WHEN instr(ip,'/')>0 THEN substr(ip,1,instr(ip,'/')-1) ELSE ip END
+ FROM kt_ips WHERE EXISTS(SELECT 1 FROM kt_ip_hits WHERE ip_id=kt_ips.id);";
+ foreach(['reported_ips','abuse_reports'] as $table){
+  if(hsql($db,"SELECT count(*) FROM sqlite_master WHERE name='$table';",true)==='1')
+   $sql.="INSERT OR IGNORE INTO keep_info SELECT ip FROM $table WHERE ip IS NOT NULL;";
+ }
+ return $sql."DELETE FROM kt_ip_info WHERE typeof(updated)='integer' AND updated>0 AND updated<$now-604800
+ AND coalesce(reported_date,0)=0 AND ip NOT IN (SELECT ip FROM keep_info);
+ INSERT OR REPLACE INTO kt_history_meta VALUES('pruned',changes());";
 }

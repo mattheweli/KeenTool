@@ -1,5 +1,5 @@
 <?php
-// FIREWALL HISTORY v1.0.3 — progressive, transactional temporal aggregation.
+// FIREWALL HISTORY v1.0.4 — progressive, transactional temporal aggregation.
 // Requires PHP core and sqlite3 CLI; no PHP SQLite extension or shell evaluation.
 if(PHP_SAPI!=='cli'){http_response_code(403);exit(1);}umask(0077);
 function hp($path){return (getenv('KT_HISTORY_ROOT')?:'').$path;}
@@ -15,12 +15,12 @@ function hsql($db,$sql,$readonly=false){
 }
 require_once __DIR__.'/db_storage.php';
 function hconfig(){
-    $values=['HISTORY_ENABLED'=>'true','HISTORY_RAW_DAYS'=>'7','HISTORY_HOURLY_DAYS'=>'30','HISTORY_DAILY_DAYS'=>'0','HISTORY_COMPACT'=>'false','HISTORY_WARN_MIB'=>'100'];$path=hp('/opt/etc/keentool/firewall-history.conf');
+    $values=['HISTORY_PROFILE'=>'0','HISTORY_ENABLED'=>'true','HISTORY_RAW_DAYS'=>'7','HISTORY_HOURLY_DAYS'=>'30','HISTORY_DAILY_DAYS'=>'0','HISTORY_COMPACT'=>'false','HISTORY_WARN_MIB'=>'100'];$path=hp('/opt/etc/keentool/firewall-history.conf');
     if(is_link($path))throw new RuntimeException('History configuration must not be a symbolic link');
     if(is_file($path))foreach(file($path,FILE_IGNORE_NEW_LINES) as $line){if(trim($line)===''||str_starts_with(ltrim($line),'#'))continue;
         if(!preg_match('/^([A-Z_]+)="?(true|false|[0-9]+)"?$/D',trim($line),$m)||!array_key_exists($m[1],$values))throw new RuntimeException('Invalid literal history configuration');$values[$m[1]]=$m[2];}
     if(!in_array($values['HISTORY_COMPACT'],['true','false'],true)||!in_array($values['HISTORY_ENABLED'],['true','false'],true)||!preg_match('/^[0-9]+$/D',$values['HISTORY_RAW_DAYS'])||!preg_match('/^[0-9]+$/D',$values['HISTORY_HOURLY_DAYS']))throw new RuntimeException('Invalid history settings');
-    $raw=(int)$values['HISTORY_RAW_DAYS'];$hourly=(int)$values['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new RuntimeException('History days must satisfy 1 <= raw <= hourly <= 3650');$daily=(int)$values['HISTORY_DAILY_DAYS'];if(!preg_match('/^[0-9]+$/D',$values['HISTORY_DAILY_DAYS'])||($daily!==0&&($daily<$hourly||$daily>3650)))throw new RuntimeException('Invalid daily history days');if(!preg_match('/^[0-9]{1,6}$/D',$values['HISTORY_WARN_MIB']))throw new RuntimeException('Invalid database size limit');return $values;
+    $raw=(int)$values['HISTORY_RAW_DAYS'];$hourly=(int)$values['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new RuntimeException('History days must satisfy 1 <= raw <= hourly <= 3650');$daily=(int)$values['HISTORY_DAILY_DAYS'];if(!preg_match('/^[0-9]+$/D',$values['HISTORY_DAILY_DAYS'])||($daily!==0&&($daily<$hourly||$daily>3650)))throw new RuntimeException('Invalid daily history days');if(!preg_match('/^[0-9]{1,6}$/D',$values['HISTORY_WARN_MIB']))throw new RuntimeException('Invalid database size limit');if(!in_array($values['HISTORY_PROFILE'],['0','1','2','3'],true))throw new RuntimeException('Invalid history profile');return $values;
 }
 function hzone(){
     if(!getenv('TZ'))foreach([hp('/etc/TZ'),hp('/opt/etc/TZ')] as $file)if(is_file($file)){$tz=trim(file_get_contents($file));if($tz!=='')putenv('TZ='.$tz);break;}
@@ -35,7 +35,10 @@ function hstatus($db,$conf,$meta=null){
     $monthly=$daily?"After $daily days, older complete calendar months use monthly IP buckets. Calendar-day/rolling-window boundaries inside them are approximate.":'Monthly aggregation is disabled; existing monthly buckets, if any, keep their reduced precision.';
     $note=($conf['HISTORY_ENABLED']==='true'?'':'Further aggregation is disabled. ')."Configured IP history: samples for $raw days, hourly through $hourly days, then daily. Total hits per IP/list are preserved. Time windows crossing a bucket boundary and historical first/last timestamps are approximate. Increasing thresholds or disabling aggregation cannot restore earlier detail. Global counters and port history are unchanged. ".$monthly;
     $compact=ds_compact($db);$bytes=(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true);$limit=(int)$conf['HISTORY_WARN_MIB'];
-    return ['bytes'=>$bytes,'warn_mib'=>$limit,'size_warning'=>$limit>0&&$bytes>$limit*1048576,'packed_storage'=>$compact&&ds_packed($db)&&ds_ports_packed($db),'enabled'=>$conf['HISTORY_ENABLED']==='true','raw_days'=>$raw,'hourly_days'=>$hourly,'daily_days'=>$daily,'storage'=>$compact?'compact':'legacy','compact_requested'=>$conf['HISTORY_COMPACT']==='true','aggregated'=>isset($meta['first_run']),
+    $profile=(int)$conf['HISTORY_PROFILE'];
+    if($profile===3)$note='Dashboard Optimized: samples for 2 days, hourly through 7 days, daily through 30 days, then monthly. Complete months older than 365 days merge into one total per IP/list. Rolling boundaries and first/last dates are approximate. Unlinked metadata expires after seven days.';
+    if($profile===1)$note='Full History: keep new samples and metadata. Earlier aggregation cannot be undone.';
+    return ['profile'=>['Custom','Full History','Balanced','Dashboard Optimized'][$profile],'optimized'=>ds_lean($db),'last_pruned'=>(int)($meta['pruned']??0),'bytes'=>$bytes,'warn_mib'=>$limit,'size_warning'=>$limit>0&&$bytes>$limit*1048576,'packed_storage'=>$compact&&ds_packed($db)&&ds_ports_packed($db),'enabled'=>$conf['HISTORY_ENABLED']==='true','raw_days'=>$raw,'hourly_days'=>$hourly,'daily_days'=>$daily,'storage'=>$compact?'compact':'legacy','compact_requested'=>$conf['HISTORY_COMPACT']==='true','aggregated'=>isset($meta['first_run']),
         'last_run'=>(int)($meta['last_run']??0),'backup'=>$meta['backup']??null,'monthly_note'=>$monthly,'note'=>$note];
 }
 function hatomic($path,$text){
@@ -43,20 +46,32 @@ function hatomic($path,$text){
     $tmp=tempnam($dir,'.history-');if(!$tmp)throw new RuntimeException('Cannot create private state');try{if(file_put_contents($tmp,$text)!==strlen($text)||!chmod($tmp,0600)||!rename($tmp,$path))throw new RuntimeException('Cannot save history state');}finally{if(is_file($tmp))unlink($tmp);}
 }
 function hconfigure($input=null){
-    $input=$input??json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);if(!is_array($input)||array_diff(array_keys($input),['HISTORY_ENABLED','HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS','HISTORY_COMPACT','HISTORY_WARN_MIB']))throw new InvalidArgumentException('Invalid history settings');
+    $input=$input??json_decode(stream_get_contents(STDIN),true,512,JSON_THROW_ON_ERROR);if(!is_array($input)||array_diff(array_keys($input),['HISTORY_PROFILE','HISTORY_ENABLED','HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS','HISTORY_COMPACT','HISTORY_WARN_MIB']))throw new InvalidArgumentException('Invalid history settings');
+    if(!isset($input['HISTORY_PROFILE'])&&array_diff_key($input,['HISTORY_WARN_MIB'=>1]))$input['HISTORY_PROFILE']='0';
     $old=hconfig();$new=array_merge($old,$input);if(!in_array($new['HISTORY_COMPACT'],['true','false'],true)||!in_array($new['HISTORY_ENABLED'],['true','false'],true))throw new InvalidArgumentException('Use true or false');
     foreach(['HISTORY_RAW_DAYS','HISTORY_HOURLY_DAYS','HISTORY_DAILY_DAYS'] as $key)if(!is_int($new[$key])&&!preg_match('/^[0-9]+$/D',(string)$new[$key]))throw new InvalidArgumentException('Integer days required');
     $raw=(int)$new['HISTORY_RAW_DAYS'];$hourly=(int)$new['HISTORY_HOURLY_DAYS'];if($raw<1||$raw>3650||$hourly<$raw||$hourly>3650)throw new InvalidArgumentException('History days must satisfy 1 <= raw <= hourly <= 3650');
     $daily=(int)$new['HISTORY_DAILY_DAYS'];if($daily!==0&&($daily<$hourly||$daily>3650))throw new InvalidArgumentException('Daily days must be zero (no monthly rollup), or hourly through 3650');
+    $profile=(int)$new['HISTORY_PROFILE'];if($profile<0||$profile>3)throw new InvalidArgumentException('Invalid profile');
     $limit=(string)$new['HISTORY_WARN_MIB'];if(!preg_match('/^[0-9]{1,6}$/D',$limit))throw new InvalidArgumentException('Invalid database size limit');
     $path=hp('/opt/etc/keentool/firewall-history.conf');if(is_file($path))hatomic(hp('/opt/var/backups/keentool-history-config/'.gmdate('Ymd_His').'-'.bin2hex(random_bytes(4)).'.conf'),file_get_contents($path));
-    hatomic($path,'# Firewall IP history; time precision is reduced, hit totals are preserved.'."\nHISTORY_ENABLED=\"".$new['HISTORY_ENABLED']."\"\nHISTORY_RAW_DAYS=\"$raw\"\nHISTORY_HOURLY_DAYS=\"$hourly\"\nHISTORY_DAILY_DAYS=\"$daily\"\nHISTORY_COMPACT=\"".$new['HISTORY_COMPACT']."\"\nHISTORY_WARN_MIB=\"$limit\"\n");return ['saved'=>true,'raw_days'=>$raw,'hourly_days'=>$hourly];
+    hatomic($path,'# Firewall IP history; time precision is reduced, hit totals are preserved.'."\nHISTORY_ENABLED=\"".$new['HISTORY_ENABLED']."\"\nHISTORY_RAW_DAYS=\"$raw\"\nHISTORY_HOURLY_DAYS=\"$hourly\"\nHISTORY_DAILY_DAYS=\"$daily\"\nHISTORY_COMPACT=\"".$new['HISTORY_COMPACT']."\"\nHISTORY_PROFILE=\"$profile\"\nHISTORY_WARN_MIB=\"$limit\"\n");return ['saved'=>true,'raw_days'=>$raw,'hourly_days'=>$hourly];
 }
-function hrun($db,$conf,$due){
+function hrun($db,$conf,$due,$explicit=false){
     $zone=hzone();$meta=hmeta($db);$now=(int)(getenv('KT_HISTORY_NOW')?:time());
-    if($conf['HISTORY_ENABLED']!=='true')return hstatus($db,$conf,$meta)+['skipped'=>'disabled'];
-    if($due&&isset($meta['last_run'])&&$now-(int)$meta['last_run']<86400)return hstatus($db,$conf,$meta)+['skipped'=>'not due'];
+    $profile=(int)$conf['HISTORY_PROFILE'];$dashboard=$profile===3;
+    if($profile===1||$conf['HISTORY_ENABLED']!=='true')return hstatus($db,$conf,$meta)+['skipped'=>'disabled'];
+    if($due&&isset($meta['last_run'])&&(int)($meta['profile']??0)===$profile&&$now-(int)$meta['last_run']<86400)return hstatus($db,$conf,$meta)+['skipped'=>'not due'];
     if(isset($meta['timezone'])&&$meta['timezone']!==$zone)throw new RuntimeException('History timezone changed; restore the previous router timezone before aggregating existing buckets');
+    $migrationBackup=null;
+    if($profile>=2){
+        if((int)$conf['HISTORY_RAW_DAYS']!==2||(int)$conf['HISTORY_HOURLY_DAYS']!==7||(int)$conf['HISTORY_DAILY_DAYS']!==($dashboard?30:365)||$conf['HISTORY_COMPACT']!=='true')
+            throw new RuntimeException('Profile settings are inconsistent; reselect the profile or use Custom');
+        if($explicit||!ds_lean($db)||(int)($meta['profile']??0)!==$profile){
+            $migrationBackup=ds_backup($db,$dashboard?'dashboard':'balanced');
+            ds_optimize($db,$migrationBackup);
+        }else ds_ports_packed($db);
+    }
     if($conf['HISTORY_COMPACT']==='true'&&!ds_compact($db))ds_normalize($db);
     if(hsql($db,'PRAGMA quick_check;',true)!=='ok')throw new RuntimeException('Database integrity check failed; no aggregation performed');
     $columns=explode('|',hsql($db,"SELECT group_concat(name,'|') FROM pragma_table_info('ip_drops');",true));
@@ -69,11 +84,11 @@ function hrun($db,$conf,$due){
     $dayCut=(int)hsql($db,"SELECT strftime('%s',date(($now-$hourly*86400),'unixepoch','localtime'),'utc');",true);
     $daily=(int)$conf['HISTORY_DAILY_DAYS'];$monthCut=$daily?(int)hsql($db,"SELECT strftime('%s',date(($now-$daily*86400),'unixepoch','localtime','start of month'),'utc');",true):0;
     $hasOld=(int)hsql($db,"SELECT count(*) FROM ip_drops WHERE timestamp<$rawCut;",true);
-    if(!$hasOld)return hstatus($db,$conf,$meta)+['skipped'=>'no old samples'];
+    if(!$hasOld&&$profile<2)return hstatus($db,$conf,$meta)+['skipped'=>'no old samples'];
     $size=(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true);
     $free=disk_free_space(dirname($db));if($free===false||$free<$size*(isset($meta['first_run'])?2:3)+16777216)throw new RuntimeException('Insufficient free space for a verified backup and SQLite compaction');
-    $backup=$meta['backup']??null;
-    if(!isset($meta['first_run'])){
+    $backup=$migrationBackup??$meta['backup']??null;
+    if(!$migrationBackup&&!isset($meta['first_run'])){
         $base=getenv('KT_FW_DB_BACKUPS')?:hp('/opt/var/backups/keentool-db');
         if(preg_match('/[\x00-\x1f"\x27]/',$base))throw new RuntimeException('Unsupported backup directory characters');
         for($check=$base;$check!==dirname($check);$check=dirname($check))if(is_link($check))throw new RuntimeException('Refusing symbolic-link backup directory');
@@ -89,30 +104,53 @@ function hrun($db,$conf,$due){
     $sql="PRAGMA temp_store=FILE; PRAGMA cache_size=-4000; BEGIN IMMEDIATE; $schema
 CREATE TABLE IF NOT EXISTS kt_history_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TEMP TABLE kt_guard(ok INTEGER CHECK(ok=1));
-INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ip_drops WHERE resolution NOT IN (0,3600,86400,2592000)) THEN 1 ELSE 0 END;
+INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ip_drops WHERE resolution NOT IN (0,3600,86400,2592000,31536000)) THEN 1 ELSE 0 END;
 CREATE TEMP TABLE kt_totals AS SELECT ip,list_type,SUM(count) AS hits FROM ip_drops GROUP BY ip,list_type;
-CREATE TEMP TABLE kt_days AS SELECT date(timestamp,'unixepoch','localtime') AS day,ip,list_type,SUM(count) AS hits FROM ip_drops WHERE timestamp>=$monthCut AND resolution<>2592000 GROUP BY day,ip,list_type;
+CREATE TEMP TABLE kt_days AS SELECT date(timestamp,'unixepoch','localtime') AS day,ip,list_type,SUM(count) AS hits FROM ip_drops WHERE timestamp>=$monthCut AND resolution<2592000 GROUP BY day,ip,list_type;
 CREATE TEMP TABLE kt_months AS SELECT strftime('%Y-%m',timestamp,'unixepoch','localtime') AS month,ip,list_type,SUM(count) AS hits FROM ip_drops GROUP BY 1,2,3;
 CREATE TEMP TABLE kt_raw AS SELECT timestamp,ip,count,list_type,resolution FROM ip_drops WHERE resolution=0 AND timestamp>=$rawCut;
 CREATE TEMP TABLE kt_rollup AS
-SELECT CASE WHEN level=2592000 THEN $month WHEN level=86400 THEN $day ELSE $hour END AS bucket,ip,SUM(count) AS count,list_type,level
-FROM (SELECT *,CASE WHEN resolution=2592000 OR ($monthCut>0 AND timestamp<$monthCut) THEN 2592000 WHEN resolution=86400 OR timestamp<$dayCut THEN 86400 ELSE 3600 END AS level FROM ip_drops WHERE resolution>0 OR timestamp<$rawCut)
+SELECT CASE WHEN level=31536000 THEN timestamp WHEN level=2592000 THEN $month WHEN level=86400 THEN $day ELSE $hour END AS bucket,ip,SUM(count) AS count,list_type,level
+FROM (SELECT *,CASE WHEN resolution=31536000 THEN 31536000 WHEN resolution=2592000 OR ($monthCut>0 AND timestamp<$monthCut) THEN 2592000 WHEN resolution=86400 OR timestamp<$dayCut THEN 86400 ELSE 3600 END AS level FROM ip_drops WHERE resolution>0 OR timestamp<$rawCut)
 GROUP BY bucket,ip,list_type,level;
 DELETE FROM ip_drops WHERE resolution>0 OR timestamp<$rawCut;
 INSERT INTO ip_drops(timestamp,ip,count,list_type,resolution) SELECT bucket,ip,count,list_type,level FROM kt_rollup;
 INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_totals EXCEPT SELECT ip,list_type,SUM(count) FROM ip_drops GROUP BY ip,list_type) AND NOT EXISTS(SELECT ip,list_type,SUM(count) FROM ip_drops GROUP BY ip,list_type EXCEPT SELECT * FROM kt_totals) THEN 1 ELSE 0 END;
-INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_days EXCEPT SELECT date(timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops WHERE timestamp>=$monthCut AND resolution<>2592000 GROUP BY 1,2,3) AND NOT EXISTS(SELECT date(timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops WHERE timestamp>=$monthCut AND resolution<>2592000 GROUP BY 1,2,3 EXCEPT SELECT * FROM kt_days) THEN 1 ELSE 0 END;
+INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_days EXCEPT SELECT date(timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops WHERE timestamp>=$monthCut AND resolution<2592000 GROUP BY 1,2,3) AND NOT EXISTS(SELECT date(timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops WHERE timestamp>=$monthCut AND resolution<2592000 GROUP BY 1,2,3 EXCEPT SELECT * FROM kt_days) THEN 1 ELSE 0 END;
 INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_months EXCEPT SELECT strftime('%Y-%m',timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops GROUP BY 1,2,3) AND NOT EXISTS(SELECT strftime('%Y-%m',timestamp,'unixepoch','localtime'),ip,list_type,SUM(count) FROM ip_drops GROUP BY 1,2,3 EXCEPT SELECT * FROM kt_months) THEN 1 ELSE 0 END;
 INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_raw EXCEPT SELECT timestamp,ip,count,list_type,resolution FROM ip_drops WHERE resolution=0 AND timestamp>=$rawCut) AND NOT EXISTS(SELECT timestamp,ip,count,list_type,resolution FROM ip_drops WHERE resolution=0 AND timestamp>=$rawCut EXCEPT SELECT * FROM kt_raw) THEN 1 ELSE 0 END;\n";
-    foreach(['format'=>'1','first_run'=>$meta['first_run']??(string)$now,'last_run'=>(string)$now,'backup'=>$backup,'timezone'=>$zone] as $key=>$value)$sql.='INSERT OR REPLACE INTO kt_history_meta VALUES('.hq($key).','.hq($value).");\n";
-    $sql.="COMMIT;\n";if($compact){$sql=str_replace('ip_drops','kt_ip_hits',$sql);$sql=preg_replace('/\\bip\\b/','ip_id',$sql);}hsql($db,$sql);
+    // Keep the entire boundary month. Archive after calendar guards, then
+    // verify all IP/list totals again before committing the same transaction.
+    if($dashboard){
+        $archiveCut=(int)hsql($db,"SELECT strftime('%s',date(($now-31536000),'unixepoch','localtime','start of month'),'utc');",true);
+        $sql.="CREATE TEMP TABLE archive AS SELECT MAX(timestamp) AS stamp,ip,SUM(count) AS hits,list_type
+        FROM ip_drops WHERE timestamp<$archiveCut GROUP BY ip,list_type;
+        DELETE FROM ip_drops WHERE timestamp<$archiveCut;
+        INSERT INTO ip_drops(timestamp,ip,count,list_type,resolution) SELECT stamp,ip,hits,list_type,31536000 FROM archive;
+        INSERT INTO kt_guard SELECT NOT EXISTS(SELECT * FROM kt_totals EXCEPT SELECT ip,list_type,SUM(count) FROM ip_drops GROUP BY ip,list_type)
+        AND NOT EXISTS(SELECT ip,list_type,SUM(count) FROM ip_drops GROUP BY ip,list_type EXCEPT SELECT * FROM kt_totals);";
+    }
+    foreach(['profile'=>(string)$profile,'format'=>'1','first_run'=>$meta['first_run']??(string)$now,'last_run'=>(string)$now,'backup'=>$backup,'timezone'=>$zone] as $key=>$value)$sql.='INSERT OR REPLACE INTO kt_history_meta VALUES('.hq($key).','.hq($value).");\n";
+    if($compact){$sql=str_replace('ip_drops','kt_ip_hits',$sql);$sql=preg_replace('/\\bip\\b/','ip_id',$sql);}
+    if($dashboard)$sql.=ds_prune_sql($db,$now);
+    hsql($db,$sql.'COMMIT;');
     // Committed data remains valid if readers delay space reclamation; retry at the next due run.
     $compacted=false;
     $freePages=(int)hsql($db,'PRAGMA freelist_count;',true);$pageSize=(int)hsql($db,'PRAGMA page_size;',true);
-    if(!$due||($freePages*$pageSize>=4194304&&$freePages*$pageSize>=$size*0.10)){
+    if(!$due||$migrationBackup||($freePages*$pageSize>=4194304&&$freePages*$pageSize>=$size*0.10)){
      try{$checkpoint=hsql($db,'VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');$compacted=str_starts_with($checkpoint,'0|');}catch(Throwable $e){$compacted=false;}
     }
     if(hsql($db,'PRAGMA integrity_check;',true)!=='ok')throw new RuntimeException('Post-aggregation integrity check failed; retain the verified backup');
+    // dbstat is optional on Entware. Cache the measurement once per maintenance.
+    try{
+        $parts=hsql($db,".mode json\nSELECT CASE
+        WHEN name IN ('kt_ip_hits','ip_drops') THEN 'Hit history'
+        WHEN name IN ('kt_ip_info','ip_info') THEN 'IP metadata and ports'
+        WHEN name='kt_ips' THEN 'IP dictionary'
+        WHEN name IN (SELECT name FROM sqlite_master WHERE type='index') THEN 'Indexes'
+        ELSE 'Other tables' END AS category,SUM(pgsize) AS bytes FROM dbstat GROUP BY 1;",true);
+        if($parts!=='')hatomic(hp('/opt/etc/keentool/firewall-storage.json'),json_encode(['time'=>$now,'parts'=>json_decode($parts,true,16,JSON_THROW_ON_ERROR)],JSON_THROW_ON_ERROR));
+    }catch(Throwable $e){/* Optional telemetry must not interrupt collection. */}
     return hstatus($db,$conf)+['compacted'=>$compacted,'before_bytes'=>$size,'after_bytes'=>(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true)];
 }
 if(!defined('KT_HISTORY_LIBRARY'))try{

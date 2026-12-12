@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- Security & Health 1.0.3: binary database sizes with exact byte-count tooltips. -->
+<!-- Security & Health 1.0.4: binary database sizes with exact byte-count tooltips. -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Security &amp; Health</title>
 <link rel="icon" type="image/svg+xml" href="/assets/keentool.svg?v=1.0.0">
 <script src="/assets/keentool-format.js?v=1.0.0"></script>
 <link rel="stylesheet" href="/assets/keentool-ui.css?v=1.0.0">
 <script defer src="/assets/keentool-ui.js?v=1.0.1"></script>
 <script defer src="/assets/keentool-security-page.js?v=1.0.0"></script>
-<script defer src="/assets/keentool-security.js?v=1.0.3"></script>
+<script defer src="/assets/keentool-security.js?v=1.0.4"></script>
 <style>
 /* Security page typography and layout; shared dashboard styles stay scoped. */
 .kt-ui[data-kt-page="security"] main,.kt-ui[data-kt-page="security"] #view_security{min-width:0}
@@ -66,7 +66,9 @@
             <div class="card"><h3 id="security_backup_title">Latest verified backup</h3><div class="security-state" id="security_backup">Unavailable</div><p class="kt-list-note" id="security_backup_note"></p></div>
         </div>
         <div class="security-grid">
-            <section><h2 class="sub-header">Database sizes</h2><div class="table-container"><table class="security-numbers"><thead><tr><th>Database</th><th>Size</th></tr></thead><tbody id="security_databases"></tbody></table></div></section>
+            <section><h2 class="sub-header">Database sizes</h2><div class="table-container"><table class="security-numbers"><thead><tr><th>Database</th><th>Size</th></tr></thead><tbody id="security_databases"></tbody></table></div>
+            <details id="storage_detail" hidden><summary id="storage_caption">Firewall storage</summary>
+            <div class="table-container"><table class="security-numbers"><thead><tr><th>Category</th><th>Size</th></tr></thead><tbody id="storage_parts"></tbody></table></div></details></section>
             <section><h2 class="sub-header">Services</h2><div class="table-container"><table><thead><tr><th>Service</th><th>State</th></tr></thead><tbody id="security_services"></tbody></table></div></section>
         </div>
         <section><h2 class="sub-header">Blocklist updates</h2><p class="kt-list-note">GeoIP variations use dedicated warning thresholds. A valid GeoIP update is not rejected by size alone. Counts refer to prefixes, not address coverage. Details describe the latest attempt; a cached-source warning means the source data may be older.</p><div class="table-container"><table class="security-numbers security-lists"><thead><tr><th>List</th><th>Prefixes</th><th>Change</th><th>Result</th><th>Details</th><th>Last attempt</th></tr></thead><tbody id="security_lists"></tbody></table></div></section>

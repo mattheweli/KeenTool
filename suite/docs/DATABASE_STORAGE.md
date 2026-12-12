@@ -1,8 +1,25 @@
-# Compact storage and lossless database maintenance
+# Firewall database profiles
+
+KeenTool → 3 Firewall Suite → 6 History aggregation settings applies profiles immediately after confirmation. Settings → Firewall history → Storage profile saves the policy for the next eligible statistics run. Upgrades keep the existing policy (Custom if no profile is recorded). Fresh installations default to Dashboard Optimized.
+
+| Menu | Profile | Behavior |
+|---|---|---|
+| 7 | Dashboard Optimized | Keep samples for two days, hourly through day seven, daily through day 30 and monthly thereafter. Merge complete months older than 365 days into one cumulative total per IP and list. |
+| 2 | Balanced | Two days of samples, hourly through day seven, daily through day 365, then monthly. Keep all metadata. |
+| 8 | Full History | Stop future aggregation and expiry. Does not expand old buckets or restore deleted metadata. |
+| 3 | Custom | Set the thresholds manually. The previous Compact preset remains available at 5. |
+
+Use `/opt/bin/bash /opt/bin/keentool_db firewall dashboard` for immediate conversion, or substitute `balanced` or `full`. Check with `/opt/bin/bash /opt/bin/firewall_history status`. Explicit conversion needs free space and creates a private verified backup under `/opt/var/backups/keentool-db`. Keep that copy before downgrading: older engines reject the optimized schema. Restoring it discards later writes. Do not copy over a database with active writers or WAL sidecars.
+
+Dashboard Optimized removes only metadata with a known update time older than seven days and no recorded hits, subnet-base reference or report. This can remove the old port history of an address without counters. All-time hit totals remain exact; timestamps are bucket markers, not exact first/last observations. Rolling windows crossing a monthly or daily boundary are approximate. Global charts and report tables are retained. The number of distinct IPs can still grow.
+
+The optimized layout retains the timestamp-first key and IP lookup index. It avoids a second metadata address index and the list/time and target-port indexes. Daily maintenance runs under the collector lock and attempts VACUUM when free pages reach both 4 MiB and 10% of the database. The first conversion also requests compaction. Security & Health → Database sizes shows the last maintenance breakdown when SQLite supports dbstat. The categories exclude free pages and can differ from the current file size.
+
+## Earlier storage behavior (2.0.18)
 
 Package 2.0.18 provides explicit maintenance commands. Installation only installs the helpers; it does not convert databases, change existing history settings or stop vnStat. Run commands as root from SSH with Entware Bash. Every modifying command creates a private integrity-verified SQLite online backup first, requires free working space and uses the same writer lock as the corresponding collector. Keep that database backup independently of the optional installation backup.
 
-## Firewall: recommended balanced profile
+### Firewall: original balanced profile
 
 ```sh
 /opt/bin/bash /opt/bin/firewall_history status
