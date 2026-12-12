@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# FIREWALL HISTORY CLI v1.0.3 — progressive history policy and offline maintenance.
+# FIREWALL HISTORY CLI v1.0.4 — progressive history policy and offline maintenance.
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
 PHP_BIN=${KT_HISTORY_PHP:-}
 if [ -z "$PHP_BIN" ];then
@@ -15,7 +15,7 @@ if [ -z "${TZ:-}" ];then
 fi
 ENGINE=${KT_HISTORY_ENGINE:-/opt/lib/keentool/history_engine.php}
 case "${1:-status}" in
- optimize|compact|expand|compact-profile)
+ optimize|dashboard|full|compact|expand|compact-profile)
   action=${1};[ "$action" != optimize ] || action=balanced
   exec /opt/bin/bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall "$action";;
  menu)
@@ -24,11 +24,13 @@ case "${1:-status}" in
    echo 'Firewall history / database optimization'
    echo '----------------------------------------'
    echo ' 1. Show current policy and storage'
-   echo ' 2. Apply Balanced profile now (recommended: 2 / 7 / 365 days)'
+   echo ' 2. Apply Balanced profile now (2 / 7 / 365 days)'
    echo ' 3. Configure custom history precision'
    echo ' 4. Run maintenance now using the saved policy'
    echo ' 5. Apply Compact profile now (3 / 7 / 30 days; packed storage)'
    echo ' 6. Set database size warning threshold (MiB)'
+   echo ' 7. Dashboard Optimized (recommended: 2 / 7 / 30 days)'
+   echo ' 8. Full History (stop future aggregation and cleanup)'
    echo ' 0. Back'
    read -r -p 'Select: ' choice || exit 0
    case "$choice" in
@@ -62,6 +64,16 @@ case "${1:-status}" in
      read -r -p 'Warning threshold MiB (0 = off; default 100): ' limit || exit 0
      limit=${limit:-100}
      if [[ "$limit" =~ ^[0-9]{1,6}$ ]];then printf '{"HISTORY_WARN_MIB":%s}' "$((10#$limit))" | "$PHP_BIN" "$ENGINE" configure || :;else echo 'Invalid threshold';fi;;
+    7)
+     echo 'A verified backup precedes migration. Time precision is permanently reduced.'
+     echo 'Complete months older than a year become all-time IP/list totals.'
+     echo 'Unlinked IP metadata and ports expire after 7 days. Reported addresses are retained.'
+     read -r -p 'Apply Dashboard Optimized now? [y/N] ' answer || exit 0
+     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall dashboard || :;;esac;;
+    8)
+     echo 'Full History keeps future samples. Earlier detail cannot be recovered.'
+     read -r -p 'Enable Full History? [y/N] ' answer || exit 0
+     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall full || :;;esac;;
     4) bash "$0" run || :;;
     *)echo 'Invalid selection';;
    esac
@@ -71,5 +83,5 @@ case "${1:-status}" in
   kt_init firewall-db || exit $?
   "$PHP_BIN" "$ENGINE" "$@";;
  status)exec "$PHP_BIN" "$ENGINE" status;;
- *)echo 'Usage: firewall_history [status|menu|run [--due]|optimize|compact|expand|compact-profile]' >&2;exit 1;;
+ *)echo 'Usage: firewall_history [status|menu|run [--due]|optimize|dashboard|full|compact|expand|compact-profile]' >&2;exit 1;;
 esac

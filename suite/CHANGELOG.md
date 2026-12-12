@@ -1,5 +1,12 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased — Firewall database profiles
+
+- Add Dashboard Optimized, Balanced and Full History in the history menu and web Settings. Existing configurations remain unchanged during upgrades.
+- Reduce duplicate indexes, verify metadata during conversion and retain the IP and timestamp access paths.
+- Archive complete months older than one year and expire unlinked metadata after seven days only in Dashboard Optimized. Preserve all-time IP/list totals, global counters, reported addresses and subnet metadata.
+- Show a dated per-category storage breakdown in Security & Health when SQLite dbstat is available.
+
 ## Coordinated package 2.0.34 / KeenTool 2.0.17 / Firewall 4.0.17 — 2026-12-05
 
 - Prevent lighttpd from stopping after a large boot-time clock correction on an existing dedicated HTTPS dashboard (lighttpd 1.4.85 or later).

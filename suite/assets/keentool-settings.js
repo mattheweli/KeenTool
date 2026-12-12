@@ -1,4 +1,4 @@
-/* KeenTool Settings v1.0.1. Admin-only typed forms; no configuration HTML interpolation. */
+/* KeenTool Settings v1.0.2. Admin-only typed forms; no configuration HTML interpolation. */
 (() => {
  'use strict';
  const byId=id=>document.getElementById(id);
@@ -88,7 +88,7 @@
   }
   input.id=id;input.dataset.key=key;input.dataset.type=field.type;input.dataset.label=field.label;
   if(field.min!==undefined)input.dataset.min=String(field.min);if(field.max!==undefined)input.dataset.max=String(field.max);
-  if(field.min!==undefined&&field.max!==undefined){const hint=document.createElement('small');hint.className='settings-range';hint.id=id+'__range';input.setAttribute('aria-describedby',hint.id);hint.textContent='Allowed: '+fmt(field.min)+' – '+fmt(field.max)+(field.unit?' '+field.unit:'')+'. Default: '+fmt(field.default??value)+'.';outer.append(hint);}
+  if(!field.choices&&field.min!==undefined&&field.max!==undefined){const hint=document.createElement('small');hint.className='settings-range';hint.id=id+'__range';input.setAttribute('aria-describedby',hint.id);hint.textContent='Allowed: '+fmt(field.min)+' – '+fmt(field.max)+(field.unit?' '+field.unit:'')+'. Default: '+fmt(field.default??value)+'.';outer.append(hint);}
   if(field.type==='decimal'){const hint=document.createElement('small');hint.textContent='Decimal comma; optional dot grouping (for example 1.234,56).';outer.append(hint);}
   if(field.help){const help=document.createElement('small');help.textContent=field.help;outer.append(help);}
   return outer;
@@ -96,8 +96,9 @@
  async function saveGroup(event,name){
   event.preventDefault();if(!adminAuthenticated){notice('Administrator login required');return;}
   const group=groups[name],form=event.currentTarget,values={};
-  try{for(const input of form.querySelectorAll('[data-key]')){let value;try{value=readField(input);}catch(error){input.focus?.();throw Error((input.dataset.label||input.dataset.key)+': '+error.message);}if(JSON.stringify(value)!==JSON.stringify(group.values[input.dataset.key]))values[input.dataset.key]=value;}}catch(error){notice(error.message);return;}
+  try{for(const input of form.querySelectorAll('[data-key]')){if(input.closest?.('.settings-field')?.hidden)continue;let value;try{value=readField(input);}catch(error){input.focus?.();throw Error((input.dataset.label||input.dataset.key)+': '+error.message);}if(JSON.stringify(value)!==JSON.stringify(group.values[input.dataset.key]))values[input.dataset.key]=value;}}catch(error){notice(error.message);return;}
   if(!Object.keys(values).length){notice('No changes to save.');return;}
+  if(name==='firewall_history'&&values.HISTORY_PROFILE===3&&!window.confirm('Apply Dashboard Optimized at the next statistics maintenance? Unlinked metadata older than 7 days expires and old time detail is permanently reduced.'))return;
   const button=form.querySelector('[data-settings-save]');button.disabled=true;
   try{const result=await authRequest('settings_save',{group:name,revision:group.revision,values});notice(result.pending_id?'Firewall settings applied temporarily. Verify access, then confirm below.':result.message||'Settings saved.');await loadSettings();}
   catch(e){notice(e.message);}finally{button.disabled=!!pending;}
@@ -118,6 +119,18 @@
 
     const actions=document.createElement('div');actions.className='settings-actions';const save=document.createElement('button');save.type='submit';save.className='btn-action';save.dataset.settingsSave='';save.textContent=name==='firewall'?'Save and apply with rollback':'Save settings';actions.append(save);panel.append(actions);panel.addEventListener('submit',event=>saveGroup(event,name));}
    byId('settings_forms').append(panel);
+   if(name==='firewall_history'&&!group.error){
+    const profile=byId('firewall_history__HISTORY_PROFILE');
+    if(profile){
+     const update=()=>{
+      for(const field of panel.querySelectorAll('[data-key]')){
+       if(['HISTORY_PROFILE','HISTORY_WARN_MIB'].includes(field.dataset.key))continue;
+       field.closest('.settings-field').hidden=profile.value!=='0';
+      }
+     };
+     profile.addEventListener('change',update);update();
+    }
+   }
   }selectGroup(groups[active]?active:Object.keys(groups)[0]);
  }
  async function loadSettings({preserveEdits=false}={}){

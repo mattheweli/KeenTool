@@ -1,5 +1,5 @@
 <?php
-// KEENTOOL SECURITY ENGINE v1.0.5 — 2026-10-29, stable.
+// KEENTOOL SECURITY ENGINE v1.0.6 — 2026-12-12, stable.
 // Root-only local command broker, audit, guarded policy changes and monitoring.
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit(1); }
 umask(0077);
@@ -212,6 +212,11 @@ function ksystem() {
     $root=kp('/opt');$db=kp('/opt/etc/firewall_stats.db');$health=khealth();$services=[];
     foreach(['ulogd','lighttpd','syslog-ng','vnstatd','wan_syslog_service'] as $service){[$rc,$out]=krun(['pidof',$service],3);$services[$service]=$rc===0;}
     [$cronRc]=krun(['pidof','crond','cron'],3);$services['cron']=$cronRc===0;
+    $storage=null;
+    try{
+        $cached=kread(kp('/opt/etc/keentool/firewall-storage.json'));
+        if(isset($cached['time'],$cached['parts'])&&is_array($cached['parts']))$storage=$cached;
+    }catch(Throwable $e){/* Optional maintenance snapshot. */}
     $sizes=[];foreach([kp('/opt/etc/firewall_stats.db'),kp('/opt/etc/pingtool/pingtool.db')] as $file)if(is_file($file))$sizes[basename($file)]=filesize($file);
     $backups=array_merge(glob(kp('/opt/var/backups/keentool-alpha/*/INSTALL.tsv'))?:[],glob(kp('/opt/var/backups/keentool-release/*/INSTALL.tsv'))?:[]);$last=0;$verified=0;
     usort($backups,fn($a,$b)=>filemtime($b)<=>filemtime($a));
@@ -227,7 +232,7 @@ function ksystem() {
     }
     $wanPid=trim((string)@file_get_contents(kp('/tmp/keentool-wan-service.pid')));$services['wan_syslog_service']=kdigits($wanPid)&&strpos((string)@file_get_contents(kp('/proc/'.$wanPid.'/cmdline')),'wan_syslog_service')!==false;
     $setHealth=[];foreach(['FirewallBlock','FirewallBlock6','GeoBlock','GeoBlock6','AutoBan','AutoBan6','KTManualBan','KTManualBan6'] as $set){[$rc,$text]=krun(['ipset','list',$set,'-terse'],5);$row=['present'=>$rc===0,'boot_restore_complete'=>trim((string)@file_get_contents(kp('/tmp/fw-restored-'.$set)))==='complete-v2'];if(preg_match('/Number of entries:\s*(\d+)/',$text,$m))$row['entries']=(int)$m[1];if(preg_match('/References:\s*(\d+)/',$text,$m))$row['references']=(int)$m[1];$setHealth[$set]=$row;}
-    return ['time'=>time(),'monitor_interval'=>max(30,min(3600,(int)kconfig()['monitor_interval'])),'firewall'=>$health,'disk'=>['free'=>@disk_free_space($root),'total'=>@disk_total_space($root)],'databases'=>$sizes,'services'=>$services,'latest_verified_smb_backup'=>$lastSmb,'latest_source_backup'=>$last?:null,'latest_verified_source_backup'=>$verified?:null,'backup_note'=>$verified?'Backup file checksums verified; database recovery is not included.':'Source-backup presence only; legacy backup has no checksum ledger.','web_privileges'=>$webSeen?($webRoot?'root detected':'unprivileged detected'):'not verified','isolation_configured'=>is_file(kp('/opt/etc/keentool/security/web-hardened')),'sets'=>$setHealth,'bypasses'=>$review,'management_networks'=>kconfig()['management_networks'],'pending'=>kpending(),'lists'=>kread(kp('/opt/etc/keentool/security/lists.json')),'manual_bans'=>array_map(fn($r)=>['expires'=>$r['expires'],'created'=>$r['created']],kread(kp('/opt/etc/keentool/security/manual-bans.json')))];
+    return ['time'=>time(),'monitor_interval'=>max(30,min(3600,(int)kconfig()['monitor_interval'])),'firewall'=>$health,'disk'=>['free'=>@disk_free_space($root),'total'=>@disk_total_space($root)],'databases'=>$sizes,'firewall_storage'=>$storage,'services'=>$services,'latest_verified_smb_backup'=>$lastSmb,'latest_source_backup'=>$last?:null,'latest_verified_source_backup'=>$verified?:null,'backup_note'=>$verified?'Backup file checksums verified; database recovery is not included.':'Source-backup presence only; legacy backup has no checksum ledger.','web_privileges'=>$webSeen?($webRoot?'root detected':'unprivileged detected'):'not verified','isolation_configured'=>is_file(kp('/opt/etc/keentool/security/web-hardened')),'sets'=>$setHealth,'bypasses'=>$review,'management_networks'=>kconfig()['management_networks'],'pending'=>kpending(),'lists'=>kread(kp('/opt/etc/keentool/security/lists.json')),'manual_bans'=>array_map(fn($r)=>['expires'=>$r['expires'],'created'=>$r['created']],kread(kp('/opt/etc/keentool/security/manual-bans.json')))];
 }
 // Decimal units keep the public dashboard and digest consistent.
 function kstorageSize($bytes) {

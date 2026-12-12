@@ -141,6 +141,11 @@ with tempfile.TemporaryDirectory() as td:
   return json.loads(result.stdout) if ok else result
  original_history=history.read_bytes();save_settings('firewall_history',{'HISTORY_RAW_DAYS':60},ok=False);assert history.read_bytes()==original_history
  save_settings('firewall_history',{'HISTORY_RAW_DAYS':14,'HISTORY_HOURLY_DAYS':60});assert not pending.exists() and 'HISTORY_RAW_DAYS="14"' in history.read_text()
+ save_settings('firewall_history',{'HISTORY_PROFILE':3})
+ assert all(v in history.read_text() for v in ['HISTORY_PROFILE="3"','HISTORY_DAILY_DAYS="30"','HISTORY_COMPACT="true"'])
+ save_settings('firewall_history',{'HISTORY_PROFILE':1})
+ assert 'HISTORY_ENABLED="false"' in history.read_text()
+ save_settings('firewall_history',{'HISTORY_PROFILE':4},ok=False)
  before=ping.read_bytes();rev=settings['groups']['ping']['revision']
  for values in [{'MAX_DISPLAY_POINTS':99999},{'WAN_LABEL':'x$(id)'},{'ENABLE_IPV6':'false'},{'WAN_SYSLOG_FILE':'/etc/passwd'},{'RETENTION_DAYS':44},{'PING_TARGET':'2001:db8::1'}]:save_settings('ping',values,ok=False);assert ping.read_bytes()==before
  save_settings('ping',{'MAX_DISPLAY_POINTS':4000});assert 'CUSTOM_KEEP="untouched"' in ping.read_text() and '# preserve comment' in ping.read_text() and ping.stat().st_mode & 0o777==0o600
