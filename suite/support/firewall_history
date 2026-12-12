@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# FIREWALL HISTORY CLI v1.0.4 — progressive history policy and offline maintenance.
+# FIREWALL HISTORY CLI v1.0.5 — progressive history policy and offline maintenance.
 export PATH=${KT_PATH:-/opt/bin:/opt/sbin:/usr/bin:/usr/sbin:/bin:/sbin}
 PHP_BIN=${KT_HISTORY_PHP:-}
 if [ -z "$PHP_BIN" ];then
@@ -19,23 +19,37 @@ case "${1:-status}" in
   action=${1};[ "$action" != optimize ] || action=balanced
   exec /opt/bin/bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall "$action";;
  menu)
+  export KT_HISTORY_DISPLAY=human
   while :;do
-   echo
-   echo 'Firewall history / database optimization'
-   echo '----------------------------------------'
-   echo ' 1. Show current policy and storage'
-   echo ' 2. Apply Balanced profile now (2 / 7 / 365 days)'
-   echo ' 3. Configure custom history precision'
-   echo ' 4. Run maintenance now using the saved policy'
-   echo ' 5. Apply Compact profile now (3 / 7 / 30 days; packed storage)'
-   echo ' 6. Set database size warning threshold (MiB)'
-   echo ' 7. Dashboard Optimized (recommended: 2 / 7 / 30 days)'
-   echo ' 8. Full History (stop future aggregation and cleanup)'
-   echo ' 0. Back'
+   cat <<'MENU'
+
+Firewall history & storage
+==========================
+ Profiles                  Raw / hourly / daily (days)
+ 1. Dashboard Optimized    2 / 7 / 30  (recommended)
+ 2. Balanced               2 / 7 / 365
+ 3. Full History           Keep all new samples
+
+ Status & maintenance
+ 4. Show current policy and storage
+ 5. Run maintenance now
+ 6. Set database size warning
+
+ Advanced
+ 7. Customize history precision
+ 8. Apply legacy Compact preset (3 / 7 / 30 days)
+
+ 0. Back
+MENU
    read -r -p 'Select: ' choice || exit 0
    case "$choice" in
     0|'')exit 0;;
-    1) "$PHP_BIN" "$ENGINE" status || :;;
+    1)
+     echo 'A verified backup precedes migration. Time precision is permanently reduced.'
+     echo 'Complete months older than a year become all-time IP/list totals.'
+     echo 'Unlinked IP metadata and ports expire after 7 days. Reported addresses are retained.'
+     read -r -p 'Apply Dashboard Optimized now? [y/N] ' answer || exit 0
+     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall dashboard || :;;esac;;
     2)
      echo 'Creates a verified database backup and converts repeated IPs to compact identifiers.'
      echo 'Keeps raw samples for 2 days, hourly through 7 days, daily through 365 days, then monthly.'
@@ -47,6 +61,16 @@ case "${1:-status}" in
       else echo 'Balanced maintenance failed; review the output before retrying.' >&2;fi;;
      esac;;
     3)
+     echo 'Full History keeps future samples. Earlier detail cannot be recovered.'
+     read -r -p 'Enable Full History? [y/N] ' answer || exit 0
+     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall full || :;;esac;;
+    4) "$PHP_BIN" "$ENGINE" status || :;;
+    5) bash "$0" run || :;;
+    6)
+     read -r -p 'Warning threshold MiB (0 = off; default 100): ' limit || exit 0
+     limit=${limit:-100}
+     if [[ "$limit" =~ ^[0-9]{1,6}$ ]];then printf '{"HISTORY_WARN_MIB":%s}' "$((10#$limit))" | "$PHP_BIN" "$ENGINE" configure || :;else echo 'Invalid threshold';fi;;
+    7)
      echo 'Saving custom settings does not run maintenance immediately. Existing compact storage is retained.'
      read -r -p 'Enable aggregation (true/false; default true): ' enabled || exit 0
      read -r -p 'Original sample days (1–3650; default 2): ' raw || exit 0
@@ -55,33 +79,21 @@ case "${1:-status}" in
      enabled=${enabled:-true};raw=${raw:-2};hourly=${hourly:-7};daily=${daily:-365}
      if [[ "$enabled" != true && "$enabled" != false ]] || [[ ! "$raw" =~ ^[0-9]{1,4}$ || ! "$hourly" =~ ^[0-9]{1,4}$ || ! "$daily" =~ ^[0-9]{1,4}$ ]];then echo 'Invalid settings' >&2;continue;fi
      printf '{"HISTORY_ENABLED":"%s","HISTORY_RAW_DAYS":%s,"HISTORY_HOURLY_DAYS":%s,"HISTORY_DAILY_DAYS":%s}' "$enabled" "$((10#$raw))" "$((10#$hourly))" "$((10#$daily))" | "$PHP_BIN" "$ENGINE" configure || :;;
-    5)
+    8)
      echo 'Creates a verified backup before conversion. Keeps all hit totals and port lists.'
      echo 'Old time precision is permanently reduced. A downgrade requires the pre-migration backup.'
      read -r -p 'Apply Compact profile now? [y/N] ' answer || exit 0
      case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall compact-profile || :;;esac;;
-    6)
-     read -r -p 'Warning threshold MiB (0 = off; default 100): ' limit || exit 0
-     limit=${limit:-100}
-     if [[ "$limit" =~ ^[0-9]{1,6}$ ]];then printf '{"HISTORY_WARN_MIB":%s}' "$((10#$limit))" | "$PHP_BIN" "$ENGINE" configure || :;else echo 'Invalid threshold';fi;;
-    7)
-     echo 'A verified backup precedes migration. Time precision is permanently reduced.'
-     echo 'Complete months older than a year become all-time IP/list totals.'
-     echo 'Unlinked IP metadata and ports expire after 7 days. Reported addresses are retained.'
-     read -r -p 'Apply Dashboard Optimized now? [y/N] ' answer || exit 0
-     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall dashboard || :;;esac;;
-    8)
-     echo 'Full History keeps future samples. Earlier detail cannot be recovered.'
-     read -r -p 'Enable Full History? [y/N] ' answer || exit 0
-     case "$answer" in y|Y) bash "${KT_DATABASE_CLI:-/opt/bin/keentool_db}" firewall full || :;;esac;;
-    4) bash "$0" run || :;;
     *)echo 'Invalid selection';;
    esac
+   if [ -t 0 ];then
+    read -r -p 'Press [Enter] to return...' _ || exit 0
+   fi
   done;;
  run)
   . "${KT_COMMON:-/opt/lib/keentool/common.sh}" || exit 1
   kt_init firewall-db || exit $?
   "$PHP_BIN" "$ENGINE" "$@";;
- status)exec "$PHP_BIN" "$ENGINE" status;;
- *)echo 'Usage: firewall_history [status|menu|run [--due]|optimize|dashboard|full|compact|expand|compact-profile]' >&2;exit 1;;
+ status)if [ "${2:-}" = --human ];then export KT_HISTORY_DISPLAY=human;fi;exec "$PHP_BIN" "$ENGINE" status;;
+ *)echo 'Usage: firewall_history [status [--human]|menu|run [--due]|optimize|dashboard|full|compact|expand|compact-profile]' >&2;exit 1;;
 esac

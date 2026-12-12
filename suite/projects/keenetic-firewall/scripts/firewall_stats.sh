@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KEENETIC FIREWALL STATS v4.0.3
+# KEENETIC FIREWALL STATS v4.0.4
 # Release: 2026-10-23 | Stable. See CHANGELOG.md for release details.
 
 # AUTHOR: mattheweli
@@ -168,7 +168,7 @@ NOW=${KT_NOW:-$($DATE_CMD +%s)}
 NEW_DROPS_V4=0; NEW_DROPS_V6=0; NEW_DROPS_VPN=0; NEW_DROPS_TRAP=0; NEW_DROPS_TRAP6=0; NEW_DROPS_GEO=0; NEW_DROPS_GEO6=0; NEW_DROPS_MANUAL=0; NEW_DROPS_MANUAL6=0
 NEW_IP_RECORDS=0
 
-echo "=== Firewall Stats Updater v4.0.3 ==="
+echo "=== Firewall Stats Updater v4.0.4 ==="
 
 # ==============================================================================
 # 3. DATABASE INITIALIZATION & TUNING
@@ -777,7 +777,8 @@ get_geo_data() {
             condition="d.timestamp > $((NOW - seconds))"
             [ "$period" != all ] || condition='1=1'
             echo ".output $KT_WORKDIR/render/map_$period.rows"
-            echo "SELECT d.ip, SUM(d.count), UPPER(IFNULL(i.country,'')), COALESCE(NULLIF(i.port_history,''),i.target_port,'') FROM ip_drops d LEFT JOIN ip_info i ON i.ip=CASE WHEN INSTR(d.ip,'/')>0 THEN SUBSTR(d.ip,1,INSTR(d.ip,'/')-1) ELSE d.ip END WHERE $condition GROUP BY d.ip ORDER BY SUM(d.count) DESC,d.ip;"
+            # Aggregate before joining long port histories to avoid duplicating them in the SQLite sorter.
+            echo "SELECT d.ip, d.hits, UPPER(IFNULL(i.country,'')), COALESCE(NULLIF(i.port_history,''),i.target_port,'') FROM (SELECT d.ip, SUM(d.count) AS hits FROM ip_drops d WHERE $condition GROUP BY d.ip) d LEFT JOIN ip_info i ON i.ip=CASE WHEN INSTR(d.ip,'/')>0 THEN SUBSTR(d.ip,1,INSTR(d.ip,'/')-1) ELSE d.ip END ORDER BY d.hits DESC,d.ip;"
         done
         echo 'COMMIT;'
     } > "$KT_WORKDIR/map-export.sql"
