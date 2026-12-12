@@ -1,5 +1,5 @@
 <?php
-// FIREWALL HISTORY v1.0.4 — progressive, transactional temporal aggregation.
+// FIREWALL HISTORY v1.0.5 — progressive, transactional temporal aggregation.
 // Requires PHP core and sqlite3 CLI; no PHP SQLite extension or shell evaluation.
 if(PHP_SAPI!=='cli'){http_response_code(403);exit(1);}umask(0077);
 function hp($path){return (getenv('KT_HISTORY_ROOT')?:'').$path;}
@@ -153,9 +153,57 @@ INSERT INTO kt_guard SELECT CASE WHEN NOT EXISTS(SELECT * FROM kt_raw EXCEPT SEL
     }catch(Throwable $e){/* Optional telemetry must not interrupt collection. */}
     return hstatus($db,$conf)+['compacted'=>$compacted,'before_bytes'=>$size,'after_bytes'=>(int)hsql($db,'SELECT page_count*page_size FROM pragma_page_count(),pragma_page_size();',true)];
 }
+// Menu only: automation continues to consume the original JSON response.
+function hdisplay($db,$result){
+    $h=$result['history']??$result;
+    $num=fn($n)=>number_format($n,0,',','.');
+    $size=fn($n)=>number_format($n/1048576,2,',','.').' MiB';
+    $row=fn($label,$value)=>printf("  %-21s %s\n",$label,$value);
+    $days=fn($n)=>$n.($n===1?' day':' days');
+    $heading=fn($title)=>printf("\n%s\n%s\n",$title,str_repeat('-',strlen($title)));
+    $heading('History policy');
+    $profile=$h['profile'];
+    if($profile==='Custom'&&$h['enabled']&&$h['packed_storage']&&[$h['raw_days'],$h['hourly_days'],$h['daily_days']] === [3,7,30])
+        $profile.=' (matches legacy Compact)';
+    $row('Profile',$profile);
+    $row('Aggregation',$h['enabled']?'Enabled':'Disabled');
+    if($h['enabled']){
+        $row('Original samples','First '.$days($h['raw_days']));
+        if($h['hourly_days']>$h['raw_days'])$row('Hourly totals','Through day '.$h['hourly_days']);
+        if(!$h['daily_days']||$h['daily_days']>$h['hourly_days'])
+            $row('Daily totals',$h['daily_days']?'Through day '.$h['daily_days']:'No time limit');
+        if($h['daily_days'])$row('Monthly totals','Complete months older than '.$days($h['daily_days']));
+        if($h['profile']==='Dashboard Optimized'){
+            $row('All-time totals','Merge complete months older than 365 days');
+            $row('Metadata cleanup','Unlinked entries older than 7 days');
+        }
+    }else $row('New samples','Keep original detail');
+    $heading('Database');
+    $row('Size',$size($result['after_bytes']??$h['bytes']));
+    if(isset($result['before_bytes']))$row('Before maintenance',$size($result['before_bytes']));
+    $row('Storage format',$h['optimized']?'Optimized':($h['packed_storage']?'Packed':ucfirst($h['storage'])));
+    $row('Size warning',$h['warn_mib']?$num($h['warn_mib']).' MiB'.($h['size_warning']?' (exceeded)':' (within limit)'):'Disabled');
+    $heading('Maintenance');
+    if(isset($h['skipped']))$row('Run','Skipped: '.$h['skipped']);
+    $last=(int)$h['last_run'];
+    // SQLite uses the same router TZ rules as the collector, including POSIX TZ.
+    hzone();
+    $stamp=$last?hsql($db,"SELECT strftime('%d/%m/%Y %H:%M:%S',$last,'unixepoch','localtime');",true):'';
+    $row('Last run',$stamp!==''?$stamp.' (router time)':'Not recorded');
+    if($h['profile']==='Dashboard Optimized'&&$last)$row('Metadata removed',$num($h['last_pruned']));
+    $backup=$result['backup']??$h['backup'];
+    $row('Backup on record',$backup?(is_file($backup)?'File present':'File not found'):'None recorded');
+    if($backup)echo '  '.preg_replace('/[\x00-\x1f\x7f]/','?',(string)$backup)."\n";
+    if($h['aggregated'])echo "\n  Hit totals are preserved. Dates in older buckets are approximate.\n";
+    echo "\n";
+}
 if(!defined('KT_HISTORY_LIBRARY'))try{
     $action=$argv[1]??'status';if($action==='configure')$result=hconfigure();else{
         $db=getenv('KT_FW_DB')?:hp('/opt/etc/firewall_stats.db');if(!is_file($db)||is_link($db))throw new RuntimeException('Existing regular firewall statistics database required');$conf=hconfig();
         if($action==='status')$result=hstatus($db,$conf);elseif($action==='run')$result=hrun($db,$conf,in_array('--due',$argv,true));else throw new InvalidArgumentException('Use status, run [--due], or configure');
-    }echo json_encode($result,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
+    }
+    if(getenv('KT_HISTORY_DISPLAY')==='human'){
+        if($action==='configure')echo "History settings saved.\n";
+        else hdisplay($db,$result);
+    }else echo json_encode($result,JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
 }catch(Throwable $e){fwrite(STDERR,'Firewall history: '.$e->getMessage()."\n");exit(1);}

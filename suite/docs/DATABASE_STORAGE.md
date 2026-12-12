@@ -4,10 +4,12 @@ KeenTool → 3 Firewall Suite → 6 History aggregation settings applies profile
 
 | Menu | Profile | Behavior |
 |---|---|---|
-| 7 | Dashboard Optimized | Keep samples for two days, hourly through day seven, daily through day 30 and monthly thereafter. Merge complete months older than 365 days into one cumulative total per IP and list. |
+| 1 | Dashboard Optimized | Keep samples for two days, hourly through day seven, daily through day 30 and monthly thereafter. Merge complete months older than 365 days into one cumulative total per IP and list. |
 | 2 | Balanced | Two days of samples, hourly through day seven, daily through day 365, then monthly. Keep all metadata. |
-| 8 | Full History | Stop future aggregation and expiry. Does not expand old buckets or restore deleted metadata. |
-| 3 | Custom | Set the thresholds manually. The previous Compact preset remains available at 5. |
+| 3 | Full History | Stop future aggregation and expiry. Does not expand old buckets or restore deleted metadata. |
+| 7 | Custom | Set the thresholds manually. The previous Compact preset remains available at 8. |
+
+Choose **4** to review policy, storage, last maintenance in router time and recorded backup availability. **5** runs the saved policy and **6** sets the size warning. For the same readable report outside the menu, use `firewall_history status --human`. Plain `status` still returns JSON for scripts.
 
 Use `/opt/bin/bash /opt/bin/keentool_db firewall dashboard` for immediate conversion, or substitute `balanced` or `full`. Check with `/opt/bin/bash /opt/bin/firewall_history status`. Explicit conversion needs free space and creates a private verified backup under `/opt/var/backups/keentool-db`. Keep that copy before downgrading: older engines reject the optimized schema. Restoring it discards later writes. Do not copy over a database with active writers or WAL sidecars.
 
