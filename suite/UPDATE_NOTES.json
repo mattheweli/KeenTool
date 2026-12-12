@@ -1,8 +1,6 @@
 {
   "changes": [
-    "Add Dashboard Optimized, Balanced and Full History in the history menu and web Settings. Existing configurations remain unchanged during upgrades.",
-    "Reduce duplicate indexes, verify metadata during conversion and retain the IP and timestamp access paths.",
-    "Archive complete months older than one year and expire unlinked metadata after seven days only in Dashboard Optimized. Preserve all-time IP/list totals, global counters, reported addresses and subnet metadata.",
-    "Show a dated per-category storage breakdown in Security & Health when SQLite dbstat is available."
+    "Aggregate firewall geography hits by source before joining port histories. This reduces the temporary space needed for the map export, preventing it from blocking dashboard refresh on routers with a small /tmp.",
+    "Preserve period totals, country counts and port previews. No database migration or firewall rule changes are needed for this fix."
   ]
 }
