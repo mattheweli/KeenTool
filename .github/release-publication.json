@@ -1,0 +1,16 @@
+{
+  "repository": "mattheweli/KeenTool",
+  "tag": "v2.0.35",
+  "target": "6db5c6fb87f4d6bb36cf4e2d3020f2a34f856a77",
+  "source_tree": "db805a4707aab326af34279310b8f5e6ac68ab6b",
+  "validated_run": 49007093970,
+  "pr": 38,
+  "operation_ref": "refs/heads/operations/publish-dashboard-storage-2.0.35",
+  "expected": {
+    "keentool-2.0.35.tar.gz.sha256": "sha256:383913ad252a62b686ac81abdda6030fce47ae92f268357fa2d3fbcb1492dee2",
+    "keentool-2.0.35-manifest.json.sha256": "sha256:665bf58562d19f22c81dc596feab27c5c503eec03cb51afaea247adb688eeaa6",
+    "keentool-2.0.35-manifest.json": "sha256:57cb647eaf4437e6682652c0f46f5f4ac0792fa4118fdf15ce5fb2a06c774cf3",
+    "keentool-2.0.35.tar.gz": "sha256:8a0a64a31afef91e87f3009cf0b88e4e5255a6b239e2198e93391972f96d8970",
+    "recover-firewall-upgrade.sh": "sha256:f786bf1397dd37faf6f20575bc34ccd52469f3e1e498e9768ab8f09593704388"
+  }
+}
