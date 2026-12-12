@@ -57,8 +57,8 @@ Suite/package release: **2.0.36** (manager **2.0.17**). Installer: **1.0.11**. P
 | `rollback.sh` | 1.0.1 | `/opt/lib/keentool/rollback.sh` |
 | `support/release_update.php` | 1.0.4 | `/opt/lib/keentool/release_update.php` |
 
-| `support/history_engine.php` | 1.0.4 | `/opt/lib/keentool/history_engine.php` |
-| `support/firewall_history` | 1.0.4 | `/opt/bin/firewall_history` |
+| `support/history_engine.php` | 1.0.5 | `/opt/lib/keentool/history_engine.php` |
+| `support/firewall_history` | 1.0.5 | `/opt/bin/firewall_history` |
 
 | `support/dependencies.sh` | 1.0.0 | `/opt/lib/keentool/dependencies.sh` |
 
@@ -69,7 +69,7 @@ Dashboard component: 2.0.4, independently tracked in RELEASE.json while staying 
 | `support/firewall_upgrade` | 1.0.2 | `/opt/lib/keentool/firewall_upgrade` |
 
 | `support/db_storage.php` | 1.0.2 | `/opt/lib/keentool/db_storage.php` |
-| `support/database_engine.php` | 1.0.4 | `/opt/lib/keentool/database_engine.php` |
+| `support/database_engine.php` | 1.0.5 | `/opt/lib/keentool/database_engine.php` |
 | `support/keentool_db` | 1.0.2 | `/opt/bin/keentool_db` |
 
 | `support/security_menu.php` | 1.0.0 | `/opt/lib/keentool-security/security_menu.php` |
