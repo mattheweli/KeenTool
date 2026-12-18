@@ -52,7 +52,7 @@ Suite/package release: **2.0.36** (manager **2.0.17**). Installer: **1.0.12**. P
 | `assets/keentool-settings.js` | 1.0.2 | `/opt/var/www/assets/keentool-settings.js` |
 | `support/mail_layout.php` | 1.0.1 | `/opt/lib/keentool-mail/mail_layout.php` |
 | `assets/keentool-format.js` | 1.0.0 | `/opt/var/www/assets/keentool-format.js` |
-| `support/keentool_update` | 1.0.10 | `/opt/bin/keentool_update` |
+| `support/keentool_update` | 1.0.9 | `/opt/bin/keentool_update` |
 | `support/release_install.php` | 1.0.10 | `/opt/lib/keentool/release_install.php` |
 | `rollback.sh` | 1.0.1 | `/opt/lib/keentool/rollback.sh` |
 | `support/release_update.php` | 1.0.4 | `/opt/lib/keentool/release_update.php` |
