@@ -1,5 +1,10 @@
 # Stable changelog — 2026-10-28
 
+## Unreleased — update health verification
+
+- Report active firewall rules for IPv4 and IPv6, web process privileges and lighttpd TLS library warnings after installation.
+- Offer guarded repair for an unchanged enabled firewall hook with rules that differ, and offer preflight-checked web isolation separately. Reporting a pre-existing problem does not roll back the package.
+
 ## Coordinated package 2.0.36 / KeenTool 2.0.17 / Firewall 4.0.19 — 2026-12-12
 
 - Group the primary firewall history profiles at the top of the menu and show readable retention, database size and maintenance status. Preserve JSON output for automation.

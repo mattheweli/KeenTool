@@ -1,5 +1,5 @@
 #!/opt/bin/bash
-# KeenTool stable installer 1.0.11 — 2026-12-05.
+# KeenTool stable installer 1.0.12 — 2026-12-05.
 set -Eeuo pipefail
 export PATH="${KT_INSTALL_ROOT:-}/opt/bin:${KT_INSTALL_ROOT:-}/opt/sbin:${KT_INSTALL_ROOT:-}/opt/usr/bin:${KT_INSTALL_ROOT:-}/opt/usr/sbin:/opt/bin:/opt/sbin:/opt/usr/bin:/opt/usr/sbin:/usr/bin:/usr/sbin:/bin:/sbin"
 base=$(cd "$(dirname "$0")" && pwd)
@@ -37,6 +37,93 @@ kt_choose_backup_policy() {
         esac
     done
     [ "$backup_tty_open" != true ] || exec {backup_input}<&-
+}
+
+
+# The runtime can drift independently of the files shipped in a release.
+kt_firewall_runtime(){
+ local snapshot
+ snapshot=$(timeout 20 bash "$1/bin/firewall_health") || return 1
+ printf '%s' "$snapshot" | "$php_cli" -r '
+ $d=json_decode(stream_get_contents(STDIN),true);
+ foreach(["enabled","healthy","ipv4_ok","ipv6_ok"] as $k)
+     if(!is_bool($d[$k]??null))exit(1);
+ if(!$d["enabled"]){echo $d["healthy"]?"disabled":"disabled-drift";exit;}
+ printf("%s %s %s",$d["healthy"]?"verified":"drift",$d["ipv4_ok"]?"OK":"FAILED",$d["ipv6_ok"]?"OK":"FAILED");'
+}
+kt_offer_firewall_repair(){
+ local state answer=''
+ state=$(kt_firewall_runtime "$1") || return 1
+ [[ "$state" = drift\ * ]] || return 1
+ local label v4 v6
+ read -r label v4 v6 <<< "$state"
+ printf 'Firewall rules differ before installation (IPv4: %s; IPv6: %s).\n' "$v4" "$v6"
+ printf 'Repair active rules as part of this update (guarded apply and SSH confirmation)? [y/N] ' >&2
+ IFS= read -r -u "$fw_fd" answer || return 1
+ case "$answer" in y|Y|yes|YES)return 0;;*)return 1;;esac
+}
+kt_web_runtime(){
+ "$php_cli" -r '
+ $seen=false;
+ foreach(glob($argv[1]."/[0-9]*/comm")?:[] as $path){
+     $name=trim((string)@file_get_contents($path));
+     if(!in_array($name,["lighttpd","php-cgi","php8-cgi"],true))continue;
+     if(!preg_match("/^Uid:\\s*[0-9]+[ \\t]+([0-9]+)/m",(string)@file_get_contents(dirname($path)."/status"),$m))continue;
+     if((int)$m[1]===0){echo "root detected";exit;}
+     $seen=true;
+ }
+ echo $seen?"no root web process detected":"not verified";' "$1"
+}
+kt_offer_web_isolation(){
+ local plan web_fd=0 answer=''
+ if ! plan=$(timeout 20 bash "$runroot/bin/firewall_security" harden-web --check 2>&1);then
+  printf '%s\n' "$plan" 'Web isolation needs manual review.' >&2;return 0
+ fi
+ printf '%s\n' "$plan"
+ [[ "$plan" = *'Plan: dedicated ktweb account;'* ]] || return 0
+ if [ -t 0 ];then :
+ elif [ -t 2 ] && { exec {web_fd}</dev/tty; } 2>/dev/null;then :
+ else return 0;fi
+ printf 'Enable web privilege isolation now (restarts lighttpd)? [y/N] ' >&2
+ IFS= read -r -u "$web_fd" answer || answer=''
+ [ "$web_fd" = 0 ] || exec {web_fd}<&-
+ case "$answer" in y|Y|yes|YES)
+  if bash "$runroot/bin/firewall_security" harden-web --apply;then
+   printf 'Web privileges after isolation: %s\n' "$(kt_web_runtime /proc || echo 'not verified')"
+  else echo 'Package installed; web isolation did not complete. Review the recovery output above.' >&2;fi;;
+ esac
+}
+kt_runtime_health_summary(){
+ local runtime_state v4 v6 web_state tls_log
+ printf '\n%s\n' 'Post-install health'
+ runtime_state=$(kt_firewall_runtime "$runroot") || runtime_state=unknown
+ read -r runtime_state v4 v6 <<< "$runtime_state"
+ case "$runtime_state" in
+  verified|drift)printf 'Firewall active rules: IPv4 %s | IPv6 %s\n' "$v4" "$v6"
+   if [ "$runtime_state" = drift ];then
+    echo 'Package installed; active firewall rules need attention.'
+    echo 'From local SSH: keentool --firewall-doctor; for guarded repair: keentool --update --reinstall --apply-firewall'
+   fi;;
+  disabled)echo 'Firewall: disabled by configuration';;
+  disabled-drift)echo 'Firewall: disabled by configuration; active rules differ. Run keentool --firewall-doctor.';;
+  *)echo 'Firewall: live rules not verified. Run keentool --firewall-doctor.';;
+ esac
+ web_state=$(kt_web_runtime /proc) || web_state='not verified'
+ printf 'Web privileges: %s\n' "$web_state"
+ if tls_log=$(LC_ALL=C timeout 20 lighttpd -tt -f "$runroot/etc/lighttpd/lighttpd.conf" 2>&1);then
+  if grep -qiE 'SSL:.*(end.of.life|outdated)' <<< "$tls_log";then
+   echo 'TLS library: lighttpd reported an outdated or unsupported library.'
+   printf '%s\n' "$tls_log" | grep -iE 'SSL:.*(end.of.life|outdated)' || :
+  else echo 'TLS library: no end-of-life warning from lighttpd; support status not independently verified.';fi
+ else
+  echo 'TLS library: could not verify the lighttpd configuration.'
+  [ -z "$tls_log" ] || printf '%s\n' "$tls_log"
+ fi
+ if [ "$web_state" = 'root detected' ];then
+  echo 'Review web privilege separation: firewall_security harden-web --check (then --apply).'
+  [ "${KT_INSTALL_HEALTH_PROMPTS:-1}" != 1 ] || kt_offer_web_isolation
+ fi
+ return 0
 }
 
 while [ "$#" -gt 0 ];do
@@ -106,6 +193,15 @@ fw_field(){ printf '%s' "$fw_state" | "$php_cli" -r '$s=json_decode(stream_get_c
 fw_fd=0;fw_tty=false
 if [ -t 0 ];then fw_tty=true
 elif [ -t 2 ] && { exec {fw_fd}</dev/tty; } 2>/dev/null;then fw_tty=true;fi
+# Offer repair for unchanged enabled hooks only when the running rules are known to differ.
+if [ "$action" = apply ] && [ "$start" = true ] && [ -z "${KT_INSTALL_ROOT:-}" ] &&
+   [ "${KT_INSTALL_HEALTH_PROMPTS:-1}" = 1 ] && [ "$fw_tty" = true ] &&
+   [ "$apply_firewall" = false ] && [ "$(fw_field enabled)" = true ] &&
+   [ "$(fw_field needed)" = false ] && [ "$(fw_field hook_exists)" = true ] &&
+   [ ! -e /opt/etc/keentool/firewall-upgrade.pending ] &&
+   kt_offer_firewall_repair /opt;then
+ apply_firewall=true
+fi
 if [ "$(fw_field enabled)" != true ];then
  [ "$apply_firewall" != true ] || { echo 'Firewall remains disabled; this option cannot enable it.' >&2;exit 2; }
 elif [ "$(fw_field needed)" = true ] || [ "$apply_firewall" = true ];then
@@ -243,7 +339,6 @@ echo 'Existing credentials, databases, saved lists and upgrade schedules are pre
 echo 'Fresh installations start with firewall filtering disabled.'
 if [ "$fw_deferred" = true ];then echo 'FIREWALL MIGRATION PENDING: previous hook and active rules retained. From SSH run: keentool --update --reinstall --apply-firewall';elif [ "$fw_auto_confirm" = true ];then echo 'Managed firewall update applied automatically; active IPv4/IPv6 rules verified.';elif [ "$apply_firewall" = true ];then echo 'Firewall migration confirmed; active rules verified for IPv4/IPv6.';else echo 'Firewall policy preserved. Review /opt/etc/firewall.conf before changing enable settings.';fi
 echo 'Refresh generated pages at the next cron run, or run pingtool.sh force, traffic_manager.sh INTERFACE force and firewall_stats.sh force.'
-echo 'Review web privilege separation: firewall_security harden-web --check (then --apply).'
 [ "$web" != 1 ] || echo 'HTTPS listens on 8080 using a private self-signed certificate; verify/trust it or install your own certificate.'
 [ "$start" = true ] || echo 'Services were not started. Start the affected web/ulogd and KeenTool services before using the dashboards.'
 
@@ -261,4 +356,10 @@ if [ -z "${KT_INSTALL_ROOT:-}" ] || [ -n "${KT_ANALYTICS_CURL:-}" ];then
  if [ "$no_analytics" != true ] && ! "$php_cli" "$runroot/lib/keentool/analytics.php" record "$analytics_event" "$installed_version" "$analytics_previous";then
   echo 'Installation succeeded; analytics delivery/state needs attention (keentool --analytics status).' >&2
  fi
+fi
+
+# Checks are diagnostic after a successful transaction; existing runtime drift is not an install failure.
+# Keep the package lock while offering the web helper's independent recovery transaction.
+if [ -z "${KT_INSTALL_ROOT:-}" ] && [ "$start" = true ];then
+ kt_runtime_health_summary || echo 'Package installed; post-install health checks did not complete.' >&2
 fi
