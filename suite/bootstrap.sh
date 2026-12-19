@@ -139,7 +139,7 @@ kt_dep_ensure() {
 KT_BOOTSTRAP_DEPS
 cat > "$work/release_update.php" <<'KT_BOOTSTRAP_PHP'
 <?php
-// KeenTool release verification/extraction 1.0.4. CLI only; downloaded code is never evaluated here.
+// KeenTool release verification/extraction 1.0.5. CLI only; downloaded code is never evaluated here.
 if(PHP_SAPI!=='cli')exit(1);
 umask(0077);
 function requireValue($ok,$message){if(!$ok)throw new RuntimeException($message);}
@@ -241,15 +241,22 @@ function overviewStatus($j,$installedFile,$legacy,$scope,$selectionOnly=false,$r
   if(($scope===''||$scope===$name)&&$upgrade)$selected=true;
   if(!$selectionOnly&&($scope===''||$scope===$name))printf("%-20s %-12s %-12s %s\n",$name,$local,$remote,$upgrade?'UPDATE AVAILABLE':($local===$remote?'VERSION CURRENT':'LOCAL VERSION NEWER'));
  }
- if($audit['issues'])$selected=true;
- if(version_compare($current,$j['version'],'>')||$newerComponents)$selected=false;
+ $newerPackage=$scope===''&&version_compare($j['version'],$current,'>');
+ $newerLocalPackage=version_compare($current,$j['version'],'>');
+ if($audit['issues']||$newerPackage)$selected=true;
+ if($newerLocalPackage||$newerComponents)$selected=false;
  if($selectionOnly){echo $selected?'1':'0';return;}
  if($audit['verified']){
   echo 'Files verified: '.$audit['checked'].'; differences: '.count($audit['issues']).".\n";
   ktCliIssues($audit['issues']);
  }else ktCliText('Installed files have not been verified: this older overview contains versions only.');
  if($newerComponents)ktCliText('Coordinated update blocked: newer installed components ('.implode(', ',$newerComponents).'). Downgrades are not permitted.');
- if(!$selected){echo $audit['verified']?"Selected component versions and files match, or a downgrade is blocked.\n":"No newer component version found; file verification is still required.\n";return;}
+ if($newerLocalPackage)ktCliText('Coordinated update blocked: installed package is newer.');
+ if(!$selected){
+  if(!$newerComponents&&!$newerLocalPackage)echo $audit['verified']?"Selected component versions and files match.\n":"No newer component version found; file verification is still required.\n";
+  return;
+ }
+ if($newerPackage)ktCliText('A newer coordinated package is available, even when component versions and installed files match.');
  ktCliSection('Changes in the coordinated installation:');foreach($changed as $line)ktCliText($line,'  - ');
  if($audit['issues'])ktCliText('Repair '.count($audit['issues']).' missing, modified or incorrectly permissioned files in the selected scope.','  - ');
  ktCliText('Shared runtime and installer: coordinated suite '.$current.' -> '.$j['version'].'.');

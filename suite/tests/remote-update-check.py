@@ -141,6 +141,15 @@ sys.exit(0 if code=='200' else 22)
   targets.append({'source':src,'path':path,'mode':mode,'owner':scopes[src],'sha256':hashlib.sha256(f.read_bytes()).hexdigest(),'version':match[1] if match else '-'})
  checksums();pack();overview.write_text(json.dumps({**candidate,'targets':targets,'changes':['Verify all selected component files before consent.']}));publish_overview();installed.write_text(json.dumps(candidate));env['KT_INSTALL_ROOT']=str(router)
  reset_calls();r=run('--component','keenetic-firewall','--check');assert r.returncode==0 and 'Files verified: 5; differences: 0' in r.stdout and len(urls())==2,r.stdout+r.stderr
+ # A package-only release must be offered globally even when every managed file matches.
+ installed.write_text(json.dumps({**candidate,'version':'1.9.9'}))
+ reset_calls();r=run('--check')
+ assert r.returncode==0 and 'differences: 0' in r.stdout and 'A newer coordinated package is available' in r.stdout and len(urls())==2 and not capture.exists(),r.stdout+r.stderr
+ reset_calls();r=run('--component','keenetic-firewall','--yes')
+ assert r.returncode==0 and len(urls())==2 and not capture.exists(),r.stdout+r.stderr
+ reset_calls();r=run('--yes')
+ assert r.returncode==0 and len(urls())==4 and capture.exists(),r.stdout+r.stderr
+ capture.unlink();installed.write_text(json.dumps(candidate))
  monitor=router/'opt/bin/firewall_monitor';monitor.write_text('# MONITOR v3.0.0\n');reset_calls();r=run('--component','keenetic-firewall','--check')
  assert r.returncode==0 and 'Files verified: 5; differences: 1' in r.stdout and 'installed 3.0.0; available 4.0.0' in r.stdout and 'Repair 1' in r.stdout and len(urls())==2 and not capture.exists(),r.stdout+r.stderr
  r=run('--component','keenetic-firewall','--yes');assert r.returncode==0 and capture.exists(),r.stdout+r.stderr;capture.unlink();shutil.copy(payload/'projects/keenetic-firewall/scripts/firewall_monitor',monitor);monitor.chmod(0o755)
