@@ -1,5 +1,10 @@
 # Stable changelog — 2026-10-28
 
+## Coordinated package 2.0.38 / KeenTool 2.0.18 / Firewall 4.0.19 — 2026-12-19
+
+- Offer newer coordinated packages from Check all updates even when component versions and installed file checksums match.
+- Keep component-specific checks scoped and continue to block package and component downgrades.
+
 ## Coordinated package 2.0.37 / KeenTool 2.0.17 / Firewall 4.0.19 — 2026-12-18
 
 - Report live IPv4 and IPv6 firewall verification, web process privileges, and TLS library warnings after installation.

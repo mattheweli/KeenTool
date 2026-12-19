@@ -1,4 +1,4 @@
-# KeenTool coordinated package 2.0.37 — stable source package
+# KeenTool coordinated package 2.0.38 — stable source package
 
 KeenTool integrates a router dashboard, dual-stack firewall, connection and traffic history, SMB backups, notifications, Entware maintenance, Security & Health and administrator Settings for Keenetic/Entware.
 
